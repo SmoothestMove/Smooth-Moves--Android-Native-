@@ -68,6 +68,9 @@ npx skills add firebase/agent-skills
 claude mcp add firebase npx -- -y firebase-tools@latest mcp
 ```
 
+## 4a. Combined skill for both halves: `skills/android-firebase-app/`
+Written 2026-12-02 after a search found no single skill covering an Android app and its Firebase backend. The official Android skills (36 listed) do not cover Firebase backends; the best-looking community skill checked (`Drjacky/claude-android-ninja`, Apache-2.0) is Android-only and assumes Room, Hilt and Retrofit, which this project does not use. `skills/android-firebase-app/SKILL.md` is a short workflow-and-checks skill that sends the agent to the official skills in §3 and §4. It pins no library versions and has not been run by an agent yet. To use it, copy the folder to `.skills/android-firebase-app/` (or `.claude/skills/`) in the project. These documents win over it on any conflict.
+
 ## 5. Project-local skills worth writing later (optional)
 Small `SKILL.md` files (each under ~150 lines, written from these documents, not duplicating them): **smooth-moves-contract** (reading the contract and the invariants), **box-status-and-progress** (status rules and the worked progress example), **planner-dates** (offset maths and re-dating), **rules-test-recipes** (writing a membership test with the emulator).
 

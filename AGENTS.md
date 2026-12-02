@@ -19,7 +19,7 @@ This is a fresh build. **Do not read, copy or imitate any other code, design or 
 | `shared/planner-template.v1.json` | Starter plan: 11 phases, 80 tasks, 6 categories, 6 spaces |
 | `shared/test-vectors.json` | Machine-readable test data both sides must pass |
 | `backend/` | Backend agent: `AGENTS.md`, `01_BACKEND_SPEC.md`, `02_RULES_AND_TESTS.md` |
-| `frontend/` | App agent: `AGENTS.md`, `01_ARCHITECTURE.md`, `02_FEATURE_SPECS.md`, `03_SCREENS_AND_FUNCTIONS.md`, `04_DESIGN_SYSTEM.md`, `05_TEST_PLAN.md` |
+| `frontend/` | App agent: `AGENTS.md`, `01_ARCHITECTURE.md`, `02_FEATURE_SPECS.md`, `03_SCREENS_AND_FUNCTIONS.md`, `04_DESIGN_SYSTEM.md`, `05_TEST_PLAN.md`, `06_DESIGN_RESEARCH.md` (evidence behind the design) |
 | `AGENT_SKILLS.md` | Optional, researched skills and tools |
 
 ## If you are an agent

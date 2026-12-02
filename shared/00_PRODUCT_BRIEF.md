@@ -83,7 +83,7 @@ If a deferred feature is wanted later it gets its own spec first. Do **not** lea
 2. **No silent data loss.** A change is durable on the phone before the UI says it is saved; sync conflicts never discard someone's work silently.
 3. **Honesty.** The UI never reports something that did not happen; no simulated or placeholder features.
 4. **Privacy by default.** No home addresses in the data model, no analytics or advertising SDKs, nothing sent to third parties except Firebase. Collect the minimum.
-5. **Accessibility.** Contrast ≥ 4.5:1 for text, targets ≥ 48 dp, labelled controls, support for 200% font size and screen readers.
+5. **Accessibility.** Contrast ≥ 4.5:1 for text (≥ 7:1 for primary text and key actions, as a margin for glare), targets ≥ 48 dp with 64 dp for frequently repeated actions, never colour alone, labelled controls, support for 200% font size and screen readers. The evidence behind the design choices is in `frontend/06_DESIGN_RESEARCH.md`.
 6. **Small and simple.** Few dependencies, small files, one way of doing each thing; see `03_GUARDRAILS.md`.
 7. **Proven.** Every rule in these documents has an automated test (`backend/02_RULES_AND_TESTS.md`, `frontend/05_TEST_PLAN.md`), or an explicit note that it needs a device.
 

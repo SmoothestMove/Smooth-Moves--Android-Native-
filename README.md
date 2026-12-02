@@ -13,7 +13,7 @@ These documents let AI coding agents build **Smooth Moves** from scratch: an And
 | 4 | `shared/02_DECISIONS.md` | Defaults and open owner decisions |
 | 5 | `shared/03_GUARDRAILS.md` | Failure modes to design out |
 | 6a | `backend/AGENTS.md` → `01_BACKEND_SPEC.md` → `02_RULES_AND_TESTS.md` | Backend agent |
-| 6b | `frontend/AGENTS.md` → `01_ARCHITECTURE.md` → `02_FEATURE_SPECS.md` → `03_SCREENS_AND_FUNCTIONS.md` → `04_DESIGN_SYSTEM.md` → `05_TEST_PLAN.md` | App agent |
+| 6b | `frontend/AGENTS.md` → `01_ARCHITECTURE.md` → `02_FEATURE_SPECS.md` → `03_SCREENS_AND_FUNCTIONS.md` → `04_DESIGN_SYSTEM.md` → `05_TEST_PLAN.md` (+ `06_DESIGN_RESEARCH.md`, the evidence behind the design) | App agent |
 | 7 | `AGENT_SKILLS.md` | Optional skills and tools |
 
 ## Before work starts: owner actions

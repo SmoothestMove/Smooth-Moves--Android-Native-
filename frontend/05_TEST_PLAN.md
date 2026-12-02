@@ -33,7 +33,9 @@ Tests are how every rule in these documents is proven (G30). **Write the test be
 | U-MON-02 | `BudgetState` passes every `budgetThresholds` case; integer maths only. |
 | U-SCAN-01 | `ScanDebouncer` ignores the same payload for 1.5 s and accepts a different one immediately (fake clock). |
 | U-LBL-01 | Label sheet layout: 12 per page; 120 labels → 10 pages; cell positions stay inside margins. |
-| U-THM-01 | Every colour-token pair in `04_DESIGN_SYSTEM.md` §2 meets its contrast threshold in both themes (computed from the theme). |
+| U-THM-01 | Every colour-token pair in `04_DESIGN_SYSTEM.md` §2 meets its target (≥ 7 for primary text and key actions, ≥ 4.5 elsewhere, ≥ 3 non-text) in both themes, computed from the theme. |
+| U-THM-02 | The status ramp in §3 meets its text contrast in both themes and its container lightness (L\*) increases from `PREPARED` to `UNPACKED` in both themes. |
+| U-THM-03 | Every person/space colour in §4 has ≥ 4.5:1 with white; the default assignment order equals the documented order (ORANGE, BLUE, PURPLE, SLATE, GREEN, RED, TEAL, PINK). |
 
 ### 2.2 ViewModel (fakes)
 | Id | Behaviour |
@@ -58,7 +60,7 @@ Tests are how every rule in these documents is proven (G30). **Write the test be
 | C-SCN-02 | Manual entry formats input, shows the inline error for invalid/unknown codes, opens the box for valid ones. |
 | C-HOM-01 | Progress card shows `6 / 10 (60%)` for the vector and "No boxes yet" for none. |
 | C-STA-01 | Loading, empty, error and offline states render for Home, Boxes, Plan and Budget. |
-| C-A11Y-01 | Merged semantics for list rows; icon-only buttons labelled; bottom bar items report `selected`; all clickable nodes ≥ 48 dp. |
+| C-A11Y-01 | Merged semantics for list rows; icon-only buttons labelled; bottom bar items report `selected`; no clickable node is below 48 dp and every tier-1 action (`04_DESIGN_SYSTEM.md` §6) is 64 dp. |
 | C-STR-01 | A lint/grep test fails on string literals in composables and on `Color(0x` outside `ui/theme`. |
 | C-DEF-01 | No control exists for a deferred feature (photos, truck, reminders, receipts, export/import, guest mode). |
 | C-FRM-01 | Add and edit use the same form implementation for people, spaces, tasks, categories, expenses (single composable per concept). |
@@ -77,7 +79,7 @@ Tests are how every rule in these documents is proven (G30). **Write the test be
 | E-E2E-08 | Delete account in each role (sole owner, owner with others, member). |
 
 ### 2.5 Device / manual (record the result in the PR)
-D-DEV-01 scan a printed label from a real PDF on the minimum and current Android versions; D-DEV-02 TalkBack walk-through (scan a box, change status, add an expense, complete a task); D-DEV-03 airplane-mode move-day script (create labels, scan, change statuses, add an expense, then reconnect); D-DEV-04 rotation and "don't keep activities"; D-DEV-05 release build with R8 smoke test; D-DEV-06 installing debug, staging and release side by side.
+D-DEV-01 scan a printed label from a real PDF on the minimum and current Android versions; D-DEV-02 TalkBack walk-through (scan a box, change status, add an expense, complete a task); D-DEV-03 airplane-mode move-day script (create labels, scan, change statuses, add an expense, then reconnect); D-DEV-04 rotation and "don't keep activities"; D-DEV-05 release build with R8 smoke test; D-DEV-06 installing debug, staging and release side by side; D-DEV-07 read the key screens **outdoors in bright light** on a real phone and record whether primary text, the status chips and the primary buttons stay readable (the 7:1 margin is a judgment that this check confirms or changes); D-DEV-08 review the Home, Boxes and Budget screens in a **colour-blindness simulator** (protan, deutan, tritan) and confirm that nothing depends on colour alone.
 
 ## 3. Quality gates
 - CI runs build, lint, unit and Robolectric tests on every change; instrumented tests run against the emulators when available.

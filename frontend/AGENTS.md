@@ -12,7 +12,7 @@ You are starting from nothing. **Do not read, copy or imitate any other code, de
 3. `agent-dev-docs/shared/01_DATA_CONTRACT.md` — **the contract**; it wins over everything else.
 4. `agent-dev-docs/shared/02_DECISIONS.md` — build the defaults; ask about "Needs owner" items that block you (D14, D19, D23, D24).
 5. `agent-dev-docs/shared/03_GUARDRAILS.md` — rules that prevent known failures.
-6. `agent-dev-docs/frontend/01_ARCHITECTURE.md` (structure, data layer, milestones F0–F7) → `02_FEATURE_SPECS.md` (what to build and accept) → `03_SCREENS_AND_FUNCTIONS.md` (screens; layout is yours to change) → `04_DESIGN_SYSTEM.md` (tokens, accessibility) → `05_TEST_PLAN.md` (what must be tested).
+6. `agent-dev-docs/frontend/01_ARCHITECTURE.md` (structure, data layer, milestones F0–F7) → `02_FEATURE_SPECS.md` (what to build and accept) → `03_SCREENS_AND_FUNCTIONS.md` (screens; layout is yours to change) → `04_DESIGN_SYSTEM.md` (tokens, accessibility) → `05_TEST_PLAN.md` (what must be tested). Read `06_DESIGN_RESEARCH.md` only to understand or challenge a design choice.
 7. `agent-dev-docs/shared/planner-template.v1.json` and `test-vectors.json` — test data you use in unit tests.
 
 ## Rules

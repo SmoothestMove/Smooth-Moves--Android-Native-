@@ -44,7 +44,7 @@ Two boxes with the same short code after a sync (extremely rare): the later-crea
 
 ### Behaviour
 - **People** and **Spaces** are managed on one screen with two tabs. Each row: colour chip (with initials or an icon), name, counts of assigned boxes and tasks, and an overflow menu (Edit, Archive).
-- **Add/Edit** (one shared form for add and edit): name (required ≤ 60), initials (people; auto-filled from the name, editable ≤ 3), colour (choose from the 8-key palette; each swatch has a spoken name), space kind (Room, Storage, Utility, Other). Duplicate names show a non-blocking warning.
+- **Add/Edit** (one shared form for add and edit): name (required ≤ 60), initials (people; auto-filled from the name, editable ≤ 3), colour (choose from the 8-key palette; each swatch has a spoken name; a new person is given the next colour in the order ORANGE, BLUE, PURPLE, SLATE, GREEN, RED, TEAL, PINK, chosen for maximum difference under colour-blindness; initials always accompany the colour), space kind (Room, Storage, Utility, Other). Duplicate names show a non-blocking warning.
 - **Archive** sets `archivedAt` with an Undo snackbar. Archived entries are hidden from lists and pickers except where already selected, where they show "Name (archived)". A "Show archived" toggle allows **Restore**. They are never hard-deleted.
 - **Pickers** (shared composables `PersonPicker`, `SpacePicker`) are used in the box form, task form and label creation, with **Add new** inline.
 - **"This is me":** a person can be linked to the signed-in member (`linkedUid`); the dashboard can show "My boxes".
@@ -123,7 +123,7 @@ Two boxes with the same short code after a sync (extremely rare): the later-crea
 - **Plan tab.** Toggle **By phase** (11 phases in order; each header shows the phase title, "n of m done", and a derived "about N weeks before the move" or "move day") and **By date** (Overdue, Today, This week, Next 2 weeks, Later, No date, Done). A search field covers all tasks. Filters: person, status (open/done).
 - **Catch up.** When the date is close and many tasks are overdue, a banner explains and offers **Catch up** (contract §7); confirm shows the count; Undo restores previous dates.
 - **Task form** (one shared form for add and edit): title (required), description, phase, priority, status (To do / In progress / Done), due date (*Auto-dated from your move date* with **Set my own date** / **Use move-date schedule**), assigned person, subtasks (add, tick, reorder is not required, remove). Setting a date by hand makes `dueSource = MANUAL`. Marking Done sets `doneAt`. Deleting a task has Undo. New tasks created by the user have no `templateKey`.
-- **Quick complete:** a checkbox on each row marks Done/To do with one tap and a 48 dp target.
+- **Quick complete:** a checkbox on each row marks Done/To do with one tap and a 64 dp target (tier 1).
 - **No move date:** tasks show "No date"; the banner explains what setting the date does.
 
 ### Acceptance

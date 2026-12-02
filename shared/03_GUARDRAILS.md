@@ -46,7 +46,7 @@ A previous prototype of this product was reviewed and had the problems below. Yo
 | G23 | System **Back** always goes up one level and never exits from a detail screen. Selected tab, open item and half-typed forms survive rotation, process death and interruptions. | Back closed the app and rotation lost work. | UI tests C-NAV-*. |
 | G24 | Camera permission is requested **at the moment of use** with a plain explanation, and **every camera feature has a non-camera path** (manual code entry). | A denied camera was a dead end. | UI tests. |
 | G25 | No hard-coded colours, sizes, or text in screens. Only theme tokens and `strings.xml`. | Hundreds of literals made consistency and translation impossible. | Lint/grep test. |
-| G26 | Meaning is never conveyed by colour alone; text sizes ≥ 12 sp; contrast ≥ 4.5:1; targets ≥ 48 dp; large-font and screen-reader support. | Contrast failures, tiny text and unlabeled icons. | Accessibility checks; manual TalkBack pass. |
+| G26 | Meaning is never conveyed by colour alone; text sizes ≥ 12 sp; contrast ≥ 4.5:1 (≥ 7:1 for primary text and key actions); targets ≥ 48 dp, 64 dp for frequently repeated actions; large-font and screen-reader support. | Contrast failures, tiny text and unlabeled icons. | Accessibility checks; manual TalkBack pass. |
 
 ## F. Code health
 | # | Rule | Why | Checked by |
