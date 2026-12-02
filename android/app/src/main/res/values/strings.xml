@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smooth Moves</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_boxes">Boxes</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_plan">Plan</string>
+    <string name="nav_budget">Budget</string>
+
+    <!-- Screen titles -->
+    <string name="title_sign_in">Sign in</string>
+    <string name="title_choose_move">Choose a move</string>
+    <string name="title_home">Home</string>
+    <string name="title_boxes">Boxes</string>
+    <string name="title_box_details">Box details</string>
+    <string name="title_scan">Scan</string>
+    <string name="title_labels">Make labels</string>
+    <string name="title_people_spaces">People and spaces</string>
+    <string name="title_plan">Plan</string>
+    <string name="title_budget">Budget</string>
+    <string name="title_move_settings">Move settings</string>
+    <string name="title_move_members">Members</string>
+    <string name="title_account">Account</string>
+
+    <!-- Common actions and accessibility descriptions -->
+    <string name="action_navigate_up">Navigate up</string>
+    <string name="action_open_account">Account</string>
+    <string name="action_open_move_settings">Move settings</string>
+    <string name="action_open_people_spaces">People and spaces</string>
+    <string name="action_make_labels">Make labels</string>
+    <string name="action_add_box">Add box</string>
+    <string name="action_scan_box">Scan label</string>
+    <string name="action_type_code">Type a code</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_retry">Try again</string>
+
+    <!-- Sync states (F-GLB-1) -->
+    <string name="sync_downloading">Downloading your move…</string>
+    <string name="sync_offline">Offline</string>
+    <string name="sync_up_to_date">Up to date</string>
+    <string name="sync_access_lost">Access removed</string>
+    <plurals name="sync_pending_changes">
+        <item quantity="one">Syncing (%d change)</item>
+        <item quantity="other">Syncing (%d changes)</item>
+    </plurals>
+
+    <!-- Empty and scaffold states -->
+    <string name="state_loading">Loading</string>
+    <string name="empty_home_boxes">No boxes yet</string>
+    <string name="empty_home_subtitle">Create a move or open boxes, labels, plan, and budget from below.</string>
+    <string name="empty_boxes_title">No boxes yet</string>
+    <string name="empty_boxes_subtitle">Make labels or add your first box to start tracking.</string>
+    <string name="empty_scan_title">Scan a box label</string>
+    <string name="empty_scan_subtitle">Scan a Smooth Moves QR label or type an 8-character short code.</string>
+    <string name="empty_plan_title">Set your move date</string>
+    <string name="empty_plan_subtitle">Enter your move date to schedule your moving checklist.</string>
+    <string name="empty_budget_title">Set your total budget</string>
+    <string name="empty_budget_subtitle">Track planned categories and moving expenses in exact amounts.</string>
+    <string name="empty_people_spaces_subtitle">Manage helpers and destination rooms for your move.</string>
+    <string name="empty_labels_subtitle">Generate printable QR label sheets for your boxes.</string>
+    <string name="empty_move_settings_subtitle">Manage move name, move date, join code, and members.</string>
+    <string name="empty_move_members_subtitle">View move members and roles.</string>
+    <string name="empty_choose_move_subtitle">Create a new move or join an existing move with a 10-character code.</string>
+    <string name="empty_sign_in_subtitle">Sign in to access your shared moves.</string>
+    <string name="box_details_not_found">This box is not available in the current move.</string>
+    <string name="account_version_format">Version %1$s (%2$s)</string>
+
+    <!-- Box statuses (Contract section 4) -->
+    <string name="status_prepared">Prepared</string>
+    <string name="status_packed">Packed</string>
+    <string name="status_loaded">Loaded</string>
+    <string name="status_delivered">Delivered</string>
+    <string name="status_unpacked">Unpacked</string>
+    <string name="status_unknown">Unknown</string>
+
+    <!-- Palette colour spoken names (04_DESIGN_SYSTEM.md section 4) -->
+    <string name="color_blue">Blue</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_slate">Slate</string>
+
+    <!-- Fixed planner phases (Contract section 6) -->
+    <string name="phase_get_set_up">Get Set Up</string>
+    <string name="phase_plan_purge">Plan, Purge &amp; Well-Being</string>
+    <string name="phase_supplies">Supplies &amp; Equipment</string>
+    <string name="phase_logistics">Logistics &amp; Records</string>
+    <string name="phase_packing">Packing</string>
+    <string name="phase_admin">Admin &amp; Appointments</string>
+    <string name="phase_confirmations">Confirmations &amp; Final Prep</string>
+    <string name="phase_home_stretch">Home Stretch</string>
+    <string name="phase_day_before">Day Before the Move</string>
+    <string name="phase_move_day">Move Day</string>
+    <string name="phase_post_move">Post-Move</string>
+</resources>

@@ -1,0 +1,23 @@
+# Gradle & build outputs
+.gradle/
+build/
+**/build/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets, keystores, and real Firebase environment configs (G34, G37)
+*.jks
+*.keystore
+.env
+.env.*
+*service-account*.json
+app/src/main/google-services.json
+app/src/staging/google-services.json
+app/src/release/google-services.json
