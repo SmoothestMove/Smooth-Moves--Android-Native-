@@ -1,0 +1,687 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Smooth Moves Contract v3.0)
+// ===============================================================
+//
+// Collection: users/{uid}
+//   Document ID: Firebase Auth UID
+//   Fields:
+//     - displayName: string (required, 1..60 chars)
+//     - createdAt: timestamp (required, immutable, server timestamp on create)
+//
+// Collection: users/{uid}/moveRefs/{moveId}
+//   Document ID: moveId (UUID v4)
+//   Access: owner user reads; server functions write only.
+//
+// Collection: joinCodes/{code}
+//   Access: server functions only (read/write denied to clients).
+//
+// Collection: rateLimits/{uid}
+//   Access: server functions only (read/write denied to clients).
+//
+// Collection: moves/{moveId}
+//   Document ID: UUID v4
+//   Access: members read; server functions create/delete; members update
+//           mutable fields only (name, moveDate, budgetTotalMinor, updatedAt, updatedBy).
+//   Fields:
+//     - name: string (required, 1..80 chars, mutable by members)
+//     - ownerUid: string (required, immutable by clients)
+//     - moveDate: string YYYY-MM-DD or null/absent (optional, mutable by members)
+//     - currency: string ISO-4217 (required, immutable by clients)
+//     - budgetTotalMinor: int >= 0 or null/absent (optional, mutable by members)
+//     - memberCount: int (required, immutable by clients)
+//     - templateVersion: int (required, immutable by clients)
+//     - schemaVersion: int == 3 (required, immutable by clients)
+//     - createdAt, createdBy, updatedAt, updatedBy: provenance
+//
+// Collection: moves/{moveId}/members/{uid}
+//   Access: move members read; server functions write only.
+//
+// Collection: moves/{moveId}/private/{docId}
+//   Access: move owner reads 'join'; server functions write only.
+//
+// Collection: moves/{moveId}/people/{personId}
+//   Document ID: lowercase UUID v4
+//   Access: move members read, create, update (archive via archivedAt); delete denied.
+//   Fields: name (1..60), initials (1..3), color (palette enum), linkedUid? (string),
+//           archivedAt? (timestamp), provenance.
+//
+// Collection: moves/{moveId}/spaces/{spaceId}
+//   Document ID: lowercase UUID v4 or spc-<systemKey>
+//   Access: move members read, create, update (archive via archivedAt); delete denied.
+//   Fields: name (1..60), kind (ROOM|STORAGE|UTILITY|OTHER), color (palette enum),
+//           archivedAt? (timestamp), provenance.
+//
+// Collection: moves/{moveId}/boxes/{boxId}
+//   Document ID: lowercase UUID v4
+//   Access: move members read, create, update, delete.
+//   Fields: shortCode (8-char Crockford base32, immutable), name (0..80; empty only when PREPARED),
+//           items (list<string 1..120>, <= 100), notes (string 0..500),
+//           status (PREPARED|PACKED|LOADED|DELIVERED|UNPACKED),
+//           personId? (string), destinationSpaceId? (string), printedAt? (timestamp), provenance.
+//
+// Collection: moves/{moveId}/activity/{entryId}
+//   Document ID: lowercase UUID v4
+//   Access: move members read, create; update and delete denied (append-only).
+//   Fields: boxId (string), boxLabel (1..120), fromStatus? (box status), toStatus (box status),
+//           source (SCAN|MANUAL_ENTRY|TAP|UNDO), at (server timestamp), by (caller uid == createdBy),
+//           provenance.
+//
+// Collection: moves/{moveId}/tasks/{taskId}
+//   Document ID: lowercase UUID v4 or tpl-<key>
+//   Access: move members read, create, update, delete.
+//   Fields: phaseId (11 fixed phases), title (1..120), description (0..2000),
+//           status (TODO|IN_PROGRESS|DONE), priority (LOW|MEDIUM|HIGH|CRITICAL),
+//           dueOffsetDays? (int), dueDate? (YYYY-MM-DD), dueSource (TEMPLATE|MANUAL|NONE),
+//           assignedPersonId? (string), subtasks (list<{id, title, done}>, <= 50),
+//           templateKey? (string, immutable), doneAt? (timestamp), provenance.
+//
+// Collection: moves/{moveId}/categories/{catId}
+//   Document ID: lowercase UUID v4 or cat-<systemKey>
+//   Access: move members read, create, update, delete.
+//   Fields: name (1..60), plannedMinor (int >= 0), color (palette enum),
+//           icon (1..40), systemKey? (string, immutable), provenance.
+//
+// Collection: moves/{moveId}/expenses/{expId}
+//   Document ID: lowercase UUID v4
+//   Access: move members read, create, update, delete.
+//   Fields: categoryId (string), amountMinor (int > 0), date (YYYY-MM-DD),
+//           merchant (0..80), note (0..500), provenance.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // ===============================================================
+    // Authentication & Membership Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+
+    function memberPath(moveId) {
+      return /databases/$(db)/documents/moves/$(moveId)/members/$(request.auth.uid);
+    }
+
+    function isMember(moveId) {
+      return isAuthenticated() && exists(memberPath(moveId));
+    }
+
+    function isMoveOwner(moveId) {
+      return isMember(moveId) && get(memberPath(moveId)).data.role == 'OWNER';
+    }
+
+    // ===============================================================
+    // Common Schema, Provenance & ID Helpers
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isExactSchema(data, requiredFields, allowedFields) {
+      return hasRequiredFields(data, requiredFields) && hasOnlyAllowedFields(data, allowedFields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validProvenanceOnCreate(data) {
+      return data.createdBy is string &&
+             data.createdBy == request.auth.uid &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time &&
+             data.updatedBy is string &&
+             data.updatedBy == request.auth.uid &&
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    function validProvenanceOnUpdate(data) {
+      return data.createdBy == resource.data.createdBy &&
+             data.createdAt == resource.data.createdAt &&
+             data.updatedBy is string &&
+             data.updatedBy == request.auth.uid &&
+             data.updatedAt is timestamp &&
+             data.updatedAt == request.time;
+    }
+
+    function isUuidV4(id) {
+      return id is string &&
+             id.size() == 36 &&
+             id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+    }
+
+    function isTemplateTaskId(id) {
+      return id is string &&
+             id.size() >= 5 &&
+             id.size() <= 80 &&
+             id.matches('^tpl-[a-z0-9-]+$');
+    }
+
+    function isSystemCategoryId(id) {
+      return id is string &&
+             id.size() >= 5 &&
+             id.size() <= 60 &&
+             id.matches('^cat-[a-z0-9_]+$');
+    }
+
+    function isSystemSpaceId(id) {
+      return id is string &&
+             id.size() >= 5 &&
+             id.size() <= 60 &&
+             id.matches('^spc-[a-z0-9_]+$');
+    }
+
+    // ===============================================================
+    // Scalar, Date & Enum Validators
+    // ===============================================================
+
+    function validString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function validOptionalString(data, field, minLen, maxLen) {
+      return data.get(field, null) == null || validString(data[field], minLen, maxLen);
+    }
+
+    function validOptionalTimestamp(data, field) {
+      return data.get(field, null) == null || data[field] is timestamp;
+    }
+
+    function validOptionalInt(data, field, minVal, maxVal) {
+      return data.get(field, null) == null ||
+             (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Exact Gregorian calendar date validation (YYYY-MM-DD), including month lengths and leap years.
+    function isValidCalendarDate(d) {
+      return d is string && d.size() == 10 && (
+        d.matches('^[1-9][0-9]{3}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))$') ||
+        d.matches('^([1-9][0-9](0[48]|[2468][048]|[13579][26])|([2468][048]|[13579][26])00)-02-29$')
+      );
+    }
+
+    function validOptionalCalendarDate(data, field) {
+      return data.get(field, null) == null || isValidCalendarDate(data[field]);
+    }
+
+    function isValidColor(c) {
+      return c is string && c in ['BLUE', 'RED', 'GREEN', 'PURPLE', 'ORANGE', 'TEAL', 'PINK', 'SLATE'];
+    }
+
+    function isValidSpaceKind(k) {
+      return k is string && k in ['ROOM', 'STORAGE', 'UTILITY', 'OTHER'];
+    }
+
+    function isValidBoxStatus(s) {
+      return s is string && s in ['PREPARED', 'PACKED', 'LOADED', 'DELIVERED', 'UNPACKED'];
+    }
+
+    function isValidActivitySource(s) {
+      return s is string && s in ['SCAN', 'MANUAL_ENTRY', 'TAP', 'UNDO'];
+    }
+
+    function isValidTaskStatus(s) {
+      return s is string && s in ['TODO', 'IN_PROGRESS', 'DONE'];
+    }
+
+    function isValidTaskPriority(p) {
+      return p is string && p in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+    }
+
+    function isValidDueSource(s) {
+      return s is string && s in ['TEMPLATE', 'MANUAL', 'NONE'];
+    }
+
+    function isValidPhaseId(p) {
+      return p is string && p in [
+        'get_set_up',
+        'plan_purge',
+        'supplies',
+        'logistics',
+        'packing',
+        'admin',
+        'confirmations',
+        'home_stretch',
+        'day_before',
+        'move_day',
+        'post_move'
+      ];
+    }
+
+    function isValidShortCode(code) {
+      return code is string &&
+             code.size() == 8 &&
+             code.matches('^[0-9A-HJKMNP-TV-Z]{8}$');
+    }
+
+    // ===============================================================
+    // Deep Array Validators (Boxes items <= 100, Tasks subtasks <= 50)
+    // ===============================================================
+
+    // Uses separator join after rejecting empty strings and NUL bytes so all 100 items
+    // are type-checked and length-bounded (1..120 chars) in O(1) rule expressions.
+    function isValidBoxItems(items) {
+      return items is list &&
+             items.size() <= 100 &&
+             (
+               items.size() == 0 ||
+               (
+                 !('' in items) &&
+                 !items.join('').matches('[\\s\\S]*\\x00[\\s\\S]*') &&
+                 items.join('\u0000').matches('^[^\\x00]{1,120}(\\x00[^\\x00]{1,120})*$')
+               )
+             );
+    }
+
+    function validSubtaskMeta(x) {
+      return x.size() == 3 &&
+             x.done is bool &&
+             x.id.matches('^[\\s\\S]{1,64}$');
+    }
+
+    function validSubtaskMetaAt(s, i) {
+      return i >= s.size() || validSubtaskMeta(s[i]);
+    }
+
+    function subTitleOpt(s, i) {
+      return i < s.size() ? s[i].title : 'x';
+    }
+
+    function subTitlesFull0(s) {
+      return [s[0].title, s[1].title, s[2].title, s[3].title, s[4].title, s[5].title, s[6].title, s[7].title, s[8].title, s[9].title].join('\u0000');
+    }
+
+    function subTitlesFull10(s) {
+      return [s[10].title, s[11].title, s[12].title, s[13].title, s[14].title, s[15].title, s[16].title, s[17].title, s[18].title, s[19].title].join('\u0000');
+    }
+
+    function subTitlesFull20(s) {
+      return [s[20].title, s[21].title, s[22].title, s[23].title, s[24].title, s[25].title, s[26].title, s[27].title, s[28].title, s[29].title].join('\u0000');
+    }
+
+    function subTitlesFull30(s) {
+      return [s[30].title, s[31].title, s[32].title, s[33].title, s[34].title, s[35].title, s[36].title, s[37].title, s[38].title, s[39].title].join('\u0000');
+    }
+
+    function subTitlesFull40(s) {
+      return [s[40].title, s[41].title, s[42].title, s[43].title, s[44].title, s[45].title, s[46].title, s[47].title, s[48].title, s[49].title].join('\u0000');
+    }
+
+    function subTitlesTail(s, b0, b1, b2, b3, b4) {
+      return [
+        s[b0].title,
+        subTitleOpt(s, b0 + 1),
+        subTitleOpt(s, b1),
+        subTitleOpt(s, b1 + 1),
+        subTitleOpt(s, b2),
+        subTitleOpt(s, b2 + 1),
+        subTitleOpt(s, b3),
+        subTitleOpt(s, b3 + 1),
+        subTitleOpt(s, b4),
+        subTitleOpt(s, b4 + 1)
+      ].join('\u0000');
+    }
+
+    function subTitlesJoined(s) {
+      return s.size() <= 10
+        ? subTitlesTail(s, 0, 2, 4, 6, 8)
+        : (s.size() <= 20
+          ? subTitlesFull0(s) + '\u0000' + subTitlesTail(s, 10, 12, 14, 16, 18)
+          : (s.size() <= 30
+            ? subTitlesFull0(s) + '\u0000' + subTitlesFull10(s) + '\u0000' + subTitlesTail(s, 20, 22, 24, 26, 28)
+            : (s.size() <= 40
+              ? subTitlesFull0(s) + '\u0000' + subTitlesFull10(s) + '\u0000' + subTitlesFull20(s) + '\u0000' + subTitlesTail(s, 30, 32, 34, 36, 38)
+              : (s.size() == 50
+                ? subTitlesFull0(s) + '\u0000' + subTitlesFull10(s) + '\u0000' + subTitlesFull20(s) + '\u0000' + subTitlesFull30(s) + '\u0000' + subTitlesFull40(s)
+                : subTitlesFull0(s) + '\u0000' + subTitlesFull10(s) + '\u0000' + subTitlesFull20(s) + '\u0000' + subTitlesFull30(s) + '\u0000' + subTitlesTail(s, 40, 42, 44, 46, 48)))));
+    }
+
+    function isValidSubtasks(s) {
+      return s is list &&
+             s.size() <= 50 &&
+             (
+               s.size() == 0 || (
+                 subTitlesJoined(s).matches('^[^\\x00]{1,120}(\\x00[^\\x00]{1,120})*$') &&
+                 validSubtaskMeta(s[0]) &&
+                 validSubtaskMetaAt(s, 1) &&
+                 validSubtaskMeta(s[s.size() - 1])
+               )
+             );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return isExactSchema(data, ['displayName', 'createdAt'], ['displayName', 'createdAt']) &&
+             validString(data.displayName, 1, 60) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMove(data) {
+      return isExactSchema(
+               data,
+               [
+                 'name',
+                 'ownerUid',
+                 'currency',
+                 'memberCount',
+                 'templateVersion',
+                 'schemaVersion',
+                 'createdAt',
+                 'createdBy',
+                 'updatedAt',
+                 'updatedBy'
+               ],
+               [
+                 'name',
+                 'ownerUid',
+                 'moveDate',
+                 'currency',
+                 'budgetTotalMinor',
+                 'memberCount',
+                 'templateVersion',
+                 'schemaVersion',
+                 'createdAt',
+                 'createdBy',
+                 'updatedAt',
+                 'updatedBy'
+               ]
+             ) &&
+             validString(data.name, 1, 80) &&
+             validString(data.ownerUid, 1, 128) &&
+             validOptionalCalendarDate(data, 'moveDate') &&
+             validString(data.currency, 3, 3) &&
+             data.currency.matches('^[A-Z]{3}$') &&
+             validOptionalInt(data, 'budgetTotalMinor', 0, 1000000000000) &&
+             data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 10 &&
+             data.templateVersion is int && data.templateVersion >= 1 &&
+             data.schemaVersion is int && data.schemaVersion == 3;
+    }
+
+    function isValidPerson(data) {
+      return isExactSchema(
+               data,
+               ['name', 'initials', 'color', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['name', 'initials', 'color', 'linkedUid', 'archivedAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             validString(data.name, 1, 60) &&
+             validString(data.initials, 1, 3) &&
+             isValidColor(data.color) &&
+             validOptionalString(data, 'linkedUid', 1, 128) &&
+             validOptionalTimestamp(data, 'archivedAt');
+    }
+
+    function isValidSpace(data) {
+      return isExactSchema(
+               data,
+               ['name', 'kind', 'color', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['name', 'kind', 'color', 'archivedAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             validString(data.name, 1, 60) &&
+             isValidSpaceKind(data.kind) &&
+             isValidColor(data.color) &&
+             validOptionalTimestamp(data, 'archivedAt');
+    }
+
+    function isValidBox(data) {
+      return isExactSchema(
+               data,
+               ['shortCode', 'name', 'items', 'notes', 'status', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['shortCode', 'name', 'items', 'notes', 'status', 'personId', 'destinationSpaceId', 'printedAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             isValidShortCode(data.shortCode) &&
+             isValidBoxStatus(data.status) &&
+             validString(data.name, data.status == 'PREPARED' ? 0 : 1, 80) &&
+             isValidBoxItems(data.items) &&
+             validString(data.notes, 0, 500) &&
+             validOptionalString(data, 'personId', 1, 64) &&
+             validOptionalString(data, 'destinationSpaceId', 1, 64) &&
+             validOptionalTimestamp(data, 'printedAt');
+    }
+
+    function isValidActivity(data) {
+      return isExactSchema(
+               data,
+               ['boxId', 'boxLabel', 'toStatus', 'source', 'at', 'by', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['boxId', 'boxLabel', 'fromStatus', 'toStatus', 'source', 'at', 'by', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             validString(data.boxId, 1, 64) &&
+             validString(data.boxLabel, 1, 120) &&
+             (data.get('fromStatus', null) == null || isValidBoxStatus(data.fromStatus)) &&
+             isValidBoxStatus(data.toStatus) &&
+             isValidActivitySource(data.source) &&
+             data.at is timestamp &&
+             data.at == request.time &&
+             data.by is string &&
+             data.by == request.auth.uid &&
+             data.by == data.createdBy;
+    }
+
+    function isValidTask(data) {
+      return isExactSchema(
+               data,
+               ['phaseId', 'title', 'description', 'status', 'priority', 'dueSource', 'subtasks', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['phaseId', 'title', 'description', 'status', 'priority', 'dueOffsetDays', 'dueDate', 'dueSource', 'assignedPersonId', 'subtasks', 'templateKey', 'doneAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             isValidPhaseId(data.phaseId) &&
+             validString(data.title, 1, 120) &&
+             validString(data.description, 0, 2000) &&
+             isValidTaskStatus(data.status) &&
+             isValidTaskPriority(data.priority) &&
+             isValidDueSource(data.dueSource) &&
+             validOptionalInt(data, 'dueOffsetDays', -3650, 3650) &&
+             validOptionalCalendarDate(data, 'dueDate') &&
+             (data.dueSource != 'TEMPLATE' || data.get('dueOffsetDays', null) is int) &&
+             (data.dueSource != 'NONE' || data.get('dueDate', null) == null) &&
+             validOptionalString(data, 'assignedPersonId', 1, 64) &&
+             isValidSubtasks(data.subtasks) &&
+             validOptionalString(data, 'templateKey', 1, 80) &&
+             validOptionalTimestamp(data, 'doneAt');
+    }
+
+    function isValidCategory(data) {
+      return isExactSchema(
+               data,
+               ['name', 'plannedMinor', 'color', 'icon', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['name', 'plannedMinor', 'color', 'icon', 'systemKey', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             validString(data.name, 1, 60) &&
+             data.plannedMinor is int &&
+             data.plannedMinor >= 0 &&
+             data.plannedMinor <= 1000000000000 &&
+             isValidColor(data.color) &&
+             validString(data.icon, 1, 40) &&
+             validOptionalString(data, 'systemKey', 1, 40);
+    }
+
+    function isValidExpense(data) {
+      return isExactSchema(
+               data,
+               ['categoryId', 'amountMinor', 'date', 'merchant', 'note', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['categoryId', 'amountMinor', 'date', 'merchant', 'note', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             validString(data.categoryId, 1, 64) &&
+             data.amountMinor is int &&
+             data.amountMinor > 0 &&
+             data.amountMinor <= 1000000000000 &&
+             isValidCalendarDate(data.date) &&
+             validString(data.merchant, 0, 80) &&
+             validString(data.note, 0, 500);
+    }
+
+    // ===============================================================
+    // Collection Match Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+                       uidUnchanged() &&
+                       isValidUser(request.resource.data) &&
+                       request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid) &&
+                       uidNotModified() &&
+                       isValidUser(request.resource.data) &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
+
+      match /moveRefs/{moveId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    match /joinCodes/{code} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{uid} {
+      allow read, write: if false;
+    }
+
+    match /moves/{moveId} {
+      allow read: if isMember(moveId);
+      allow create, delete: if false;
+      allow update: if isMember(moveId) &&
+                       isValidMove(request.resource.data) &&
+                       validProvenanceOnUpdate(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'ownerUid',
+                         'currency',
+                         'memberCount',
+                         'templateVersion',
+                         'schemaVersion',
+                         'createdAt',
+                         'createdBy'
+                       ]);
+
+      match /members/{uid} {
+        allow read: if isMember(moveId);
+        allow write: if false;
+      }
+
+      match /private/{docId} {
+        allow read: if docId == 'join' && isMoveOwner(moveId);
+        allow write: if false;
+      }
+
+      match /people/{personId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         isUuidV4(personId) &&
+                         isValidPerson(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update: if isMember(moveId) &&
+                         isUuidV4(personId) &&
+                         isValidPerson(request.resource.data) &&
+                         validProvenanceOnUpdate(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /spaces/{spaceId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         (isUuidV4(spaceId) || isSystemSpaceId(spaceId)) &&
+                         isValidSpace(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update: if isMember(moveId) &&
+                         (isUuidV4(spaceId) || isSystemSpaceId(spaceId)) &&
+                         isValidSpace(request.resource.data) &&
+                         validProvenanceOnUpdate(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /boxes/{boxId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         isUuidV4(boxId) &&
+                         isValidBox(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update: if isMember(moveId) &&
+                         isUuidV4(boxId) &&
+                         isValidBox(request.resource.data) &&
+                         validProvenanceOnUpdate(request.resource.data) &&
+                         request.resource.data.shortCode == resource.data.shortCode;
+        allow delete: if isMember(moveId);
+      }
+
+      match /activity/{entryId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         isUuidV4(entryId) &&
+                         isValidActivity(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update, delete: if false;
+      }
+
+      match /tasks/{taskId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         (isUuidV4(taskId) || isTemplateTaskId(taskId)) &&
+                         isValidTask(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update: if isMember(moveId) &&
+                         (isUuidV4(taskId) || isTemplateTaskId(taskId)) &&
+                         isValidTask(request.resource.data) &&
+                         validProvenanceOnUpdate(request.resource.data) &&
+                         request.resource.data.get('templateKey', null) == resource.data.get('templateKey', null);
+        allow delete: if isMember(moveId);
+      }
+
+      match /categories/{catId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         (isUuidV4(catId) || isSystemCategoryId(catId)) &&
+                         isValidCategory(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update: if isMember(moveId) &&
+                         (isUuidV4(catId) || isSystemCategoryId(catId)) &&
+                         isValidCategory(request.resource.data) &&
+                         validProvenanceOnUpdate(request.resource.data) &&
+                         request.resource.data.get('systemKey', null) == resource.data.get('systemKey', null);
+        allow delete: if isMember(moveId);
+      }
+
+      match /expenses/{expId} {
+        allow read: if isMember(moveId);
+        allow create: if isMember(moveId) &&
+                         isUuidV4(expId) &&
+                         isValidExpense(request.resource.data) &&
+                         validProvenanceOnCreate(request.resource.data);
+        allow update: if isMember(moveId) &&
+                         isUuidV4(expId) &&
+                         isValidExpense(request.resource.data) &&
+                         validProvenanceOnUpdate(request.resource.data);
+        allow delete: if isMember(moveId);
+      }
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

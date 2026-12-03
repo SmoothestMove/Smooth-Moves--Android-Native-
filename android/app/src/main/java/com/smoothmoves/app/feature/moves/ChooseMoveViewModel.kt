@@ -1,0 +1,251 @@
+package com.smoothmoves.app.feature.moves
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.smoothmoves.app.R
+import com.smoothmoves.app.core.AppResult
+import com.smoothmoves.app.core.Codes
+import com.smoothmoves.app.core.DateMath
+import com.smoothmoves.app.data.session.FunctionError
+import com.smoothmoves.app.data.session.FunctionsClient
+import com.smoothmoves.app.data.session.MoveSummaryItem
+import com.smoothmoves.app.data.session.NetworkMonitor
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+data class ChooseMoveUiState(
+    val moves: List<MoveSummaryItem> = emptyList(),
+    val isOnline: Boolean = true,
+    val createName: String = "",
+    val createMoveDate: String? = null,
+    val joinCodeInput: String = "",
+    val isSubmitting: Boolean = false,
+    @param:StringRes val createNameErrorRes: Int? = null,
+    @param:StringRes val joinCodeErrorRes: Int? = null,
+    @param:StringRes val bannerErrorRes: Int? = null,
+)
+
+class ChooseMoveViewModel(
+    private val functionsClient: FunctionsClient,
+    networkMonitor: NetworkMonitor,
+    private val onSelectMove: suspend (String) -> Unit,
+    private val onSignOut: suspend () -> Unit,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
+
+    private data class Draft(
+        val createName: String,
+        val createMoveDate: String?,
+        val joinCodeInput: String,
+        val isSubmitting: Boolean = false,
+        val createNameErrorRes: Int? = null,
+        val joinCodeErrorRes: Int? = null,
+        val bannerErrorRes: Int? = null,
+    )
+
+    private val movesFlow = MutableStateFlow<List<MoveSummaryItem>>(emptyList())
+    private val draft = MutableStateFlow(
+        Draft(
+            createName = savedStateHandle[KEY_CREATE_NAME] ?: "",
+            createMoveDate = savedStateHandle[KEY_CREATE_DATE],
+            joinCodeInput = savedStateHandle[KEY_JOIN_CODE] ?: "",
+        ),
+    )
+
+    val uiState: StateFlow<ChooseMoveUiState> = combine(
+        movesFlow,
+        networkMonitor.isOnline,
+        draft,
+    ) { moves, online, form ->
+        ChooseMoveUiState(
+            moves = moves,
+            isOnline = online,
+            createName = form.createName,
+            createMoveDate = form.createMoveDate,
+            joinCodeInput = form.joinCodeInput,
+            isSubmitting = form.isSubmitting,
+            createNameErrorRes = form.createNameErrorRes,
+            joinCodeErrorRes = form.joinCodeErrorRes,
+            bannerErrorRes = form.bannerErrorRes,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = ChooseMoveUiState(
+            isOnline = networkMonitor.isOnline.value,
+            createName = draft.value.createName,
+            createMoveDate = draft.value.createMoveDate,
+            joinCodeInput = draft.value.joinCodeInput,
+        ),
+    )
+
+    fun updateAvailableMoves(moves: List<MoveSummaryItem>) {
+        movesFlow.value = moves
+    }
+
+    fun onCreateNameChange(value: String) {
+        savedStateHandle[KEY_CREATE_NAME] = value
+        draft.update { it.copy(createName = value, createNameErrorRes = null, bannerErrorRes = null) }
+    }
+
+    fun onCreateDateSelected(isoDate: String?) {
+        val validDate = isoDate?.takeIf { DateMath.isValidIsoDate(it) }
+        savedStateHandle[KEY_CREATE_DATE] = validDate
+        draft.update { it.copy(createMoveDate = validDate) }
+    }
+
+    fun onJoinCodeChange(raw: String) {
+        val formatted = formatLiveJoinInput(raw)
+        savedStateHandle[KEY_JOIN_CODE] = formatted
+        draft.update { it.copy(joinCodeInput = formatted, joinCodeErrorRes = null, bannerErrorRes = null) }
+    }
+
+    fun openExistingMove(moveId: String) {
+        if (draft.value.isSubmitting) return
+        viewModelScope.launch {
+            onSelectMove(moveId)
+        }
+    }
+
+    fun submitCreateMove() {
+        val current = draft.value
+        if (current.isSubmitting) return
+        val trimmedName = current.createName.trim()
+        if (trimmedName.length !in 1..MAX_MOVE_NAME_LENGTH) {
+            draft.update { it.copy(createNameErrorRes = R.string.error_move_name_invalid) }
+            return
+        }
+
+        draft.update { it.copy(isSubmitting = true, bannerErrorRes = null) }
+        viewModelScope.launch {
+            when (val res = functionsClient.createMove(trimmedName, current.createMoveDate)) {
+                is AppResult.Success -> {
+                    savedStateHandle[KEY_CREATE_NAME] = ""
+                    savedStateHandle[KEY_CREATE_DATE] = null
+                    draft.update { it.copy(isSubmitting = false, createName = "", createMoveDate = null) }
+                    onSelectMove(res.value.moveId)
+                }
+                is AppResult.Failure -> {
+                    draft.update {
+                        it.copy(
+                            isSubmitting = false,
+                            bannerErrorRes = mapFunctionErrorToRes(res.error),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitJoinMove() {
+        val current = draft.value
+        if (current.isSubmitting) return
+        val normalised = Codes.normalise(current.joinCodeInput, Codes.JOIN_CODE_LENGTH)
+        if (normalised == null) {
+            draft.update { it.copy(joinCodeErrorRes = R.string.error_join_code_format) }
+            return
+        }
+
+        draft.update { it.copy(isSubmitting = true, bannerErrorRes = null) }
+        viewModelScope.launch {
+            when (val res = functionsClient.joinMove(normalised)) {
+                is AppResult.Success -> {
+                    savedStateHandle[KEY_JOIN_CODE] = ""
+                    draft.update { it.copy(isSubmitting = false, joinCodeInput = "") }
+                    onSelectMove(res.value)
+                }
+                is AppResult.Failure -> {
+                    val isCodeError = res.error == FunctionError.INVALID_OR_EXPIRED_CODE
+                    draft.update {
+                        it.copy(
+                            isSubmitting = false,
+                            joinCodeErrorRes = if (isCodeError) R.string.error_join_code_invalid else null,
+                            bannerErrorRes = if (!isCodeError) mapFunctionErrorToRes(res.error) else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun signOut() {
+        if (draft.value.isSubmitting) return
+        draft.update { it.copy(isSubmitting = true) }
+        viewModelScope.launch {
+            onSignOut()
+            draft.update { it.copy(isSubmitting = false) }
+        }
+    }
+
+    companion object {
+        private const val KEY_CREATE_NAME = "choose_create_name"
+        private const val KEY_CREATE_DATE = "choose_create_date"
+        private const val KEY_JOIN_CODE = "choose_join_code"
+        const val MAX_MOVE_NAME_LENGTH = 80
+
+        internal fun formatLiveJoinInput(raw: String): String {
+            val cleaned = buildString {
+                for (ch in raw.uppercase(Locale.ROOT)) {
+                    when {
+                        ch == ' ' || ch == '-' -> Unit
+                        ch == 'O' -> append('0')
+                        ch == 'I' || ch == 'L' -> append('1')
+                        ch.isLetterOrDigit() -> append(ch)
+                    }
+                    if (length == Codes.JOIN_CODE_LENGTH) break
+                }
+            }
+            return if (cleaned.length > 5) {
+                "${cleaned.substring(0, 5)}-${cleaned.substring(5)}"
+            } else {
+                cleaned
+            }
+        }
+
+        @StringRes
+        internal fun mapFunctionErrorToRes(error: FunctionError): Int = when (error) {
+            FunctionError.OFFLINE -> R.string.error_network_required
+            FunctionError.INVALID_ARGUMENT -> R.string.error_move_name_invalid
+            FunctionError.INVALID_OR_EXPIRED_CODE -> R.string.error_join_code_invalid
+            FunctionError.RESOURCE_EXHAUSTED -> R.string.error_move_limit_reached
+            FunctionError.MOVE_FULL_OR_PRECONDITION -> R.string.error_move_full
+            FunctionError.OWNER_CANNOT_LEAVE -> R.string.error_owner_cannot_leave
+            FunctionError.REAUTH_REQUIRED -> R.string.error_auth_reauth_required
+            FunctionError.PERMISSION_DENIED,
+            FunctionError.UNAUTHENTICATED,
+            FunctionError.ALREADY_EXISTS,
+            FunctionError.NOT_CONFIGURED,
+            FunctionError.UNKNOWN,
+            -> R.string.error_function_generic
+        }
+
+        fun factory(
+            functionsClient: FunctionsClient,
+            networkMonitor: NetworkMonitor,
+            onSelectMove: suspend (String) -> Unit,
+            onSignOut: suspend () -> Unit,
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                return ChooseMoveViewModel(
+                    functionsClient = functionsClient,
+                    networkMonitor = networkMonitor,
+                    onSelectMove = onSelectMove,
+                    onSignOut = onSignOut,
+                    savedStateHandle = extras.createSavedStateHandle(),
+                ) as T
+            }
+        }
+    }
+}

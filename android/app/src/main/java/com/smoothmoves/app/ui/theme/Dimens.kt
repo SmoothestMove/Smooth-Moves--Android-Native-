@@ -32,6 +32,9 @@ object SmoothMovesTargets {
     /** Floor (7.6 mm): secondary icon-only buttons, with >= 8 dp gap between neighbours. */
     val floor = 48.dp
 
+    /** Avatar/swatch visual circle diameter inside >= 48 dp touch targets. */
+    val avatarSize = 40.dp
+
     /** Read-only status badge minimum height. */
     val statusChipMinHeight = 32.dp
 }

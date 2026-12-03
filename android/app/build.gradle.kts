@@ -17,6 +17,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.google.services)
 }
 
 val baseAppId = "com.smoothmoves.app"
@@ -51,16 +52,19 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("boolean", "USE_FIREBASE_EMULATORS", "true")
         }
         create("staging") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
             matchingFallbacks += listOf("release", "debug")
+            buildConfigField("boolean", "USE_FIREBASE_EMULATORS", "false")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("boolean", "USE_FIREBASE_EMULATORS", "false")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -116,8 +120,20 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.functions)
+    implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
 
+    debugImplementation(libs.firebase.appcheck.debug)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
@@ -126,6 +142,11 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }
 
 abstract class VerifyVariantFirebaseConfigTask : DefaultTask() {
@@ -355,3 +376,10 @@ tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyDe
 tasks.matching { it.name == "preStagingBuild" }.configureEach { dependsOn(verifyStagingFirebaseConfig) }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseFirebaseConfig) }
 tasks.matching { it.name == "check" }.configureEach { dependsOn(verifyFirebaseConfig) }
+
+tasks.matching { it.name == "processStagingGoogleServices" }.configureEach {
+    enabled = layout.projectDirectory.file("src/staging/google-services.json").asFile.exists()
+}
+tasks.matching { it.name == "processReleaseGoogleServices" }.configureEach {
+    enabled = layout.projectDirectory.file("src/release/google-services.json").asFile.exists()
+}

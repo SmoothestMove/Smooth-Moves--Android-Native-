@@ -118,6 +118,100 @@ class GuardrailSourceAuditTest {
         )
     }
 
+    @Test
+    fun Architecture_coreAndDomainImportNoAndroidOrFirebase() {
+        val pureDirs = listOf(
+            File(mainJavaDir, "com/smoothmoves/app/core"),
+            File(mainJavaDir, "com/smoothmoves/app/domain"),
+        )
+        val forbiddenImportRegex = Regex("""^\s*import\s+(android\.|androidx\.|com\.google\.firebase\.)""", RegexOption.MULTILINE)
+        val violations = mutableListOf<String>()
+
+        pureDirs.forEach { dir ->
+            assertTrue("Expected directory ${dir.path} to exist", dir.exists())
+            dir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+                val rel = file.relativeTo(mainJavaDir).invariantSeparatorsPath
+                if (forbiddenImportRegex.containsMatchIn(file.readText())) {
+                    violations += "$rel imports Android or Firebase types"
+                }
+            }
+        }
+        assertTrue(
+            "Pure core/domain import violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun G07_moneyAndBudgetContainNoFloatingPointTypes() {
+        val moneyFiles = listOf(
+            File(mainJavaDir, "com/smoothmoves/app/core/Money.kt"),
+            File(mainJavaDir, "com/smoothmoves/app/domain/rules/BudgetState.kt"),
+            File(mainJavaDir, "com/smoothmoves/app/domain/model/Category.kt"),
+            File(mainJavaDir, "com/smoothmoves/app/domain/model/Expense.kt"),
+        )
+        val floatRegex = Regex("""\b(Float|Double|toFloat|toDouble)\b""")
+        val violations = mutableListOf<String>()
+
+        moneyFiles.forEach { file ->
+            assertTrue("Expected ${file.path} to exist", file.exists())
+            if (floatRegex.containsMatchIn(file.readText())) {
+                violations += "${file.name} references Float or Double"
+            }
+        }
+        assertTrue(
+            "Floating-point money violations (G7):\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun SharedTestVectorsMatchCanonicalDocsCopy() {
+        val repoRoot = appDir.parentFile?.parentFile ?: return
+        val docsSharedDir = File(repoRoot, "docs/shared")
+        if (!docsSharedDir.exists()) return
+
+        listOf("test-vectors.json", "planner-template.v1.json").forEach { fileName ->
+            val canonical = File(docsSharedDir, fileName).readText().replace("\r\n", "\n")
+            val testCopy = File(appDir, "src/test/resources/$fileName").readText().replace("\r\n", "\n")
+            org.junit.Assert.assertEquals(
+                "src/test/resources/$fileName drifted from docs/shared/$fileName",
+                canonical,
+                testCopy,
+            )
+        }
+    }
+
+    @Test
+    fun Architecture_onlyDataFirestoreImportsFirestoreAndScreensImportNoFirebase() {
+        val ktFiles = mainJavaDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val firestoreImportRegex = Regex("""^\s*import\s+com\.google\.firebase\.firestore\.""", RegexOption.MULTILINE)
+        val anyFirebaseImportRegex = Regex("""^\s*import\s+com\.google\.firebase\.""", RegexOption.MULTILINE)
+        val transactionCallRegex = Regex("""\brunTransaction\s*\(""")
+
+        val violations = mutableListOf<String>()
+        ktFiles.forEach { file ->
+            val rel = file.relativeTo(mainJavaDir).invariantSeparatorsPath
+            val text = file.readText()
+            val inDataFirestore = rel.startsWith("com/smoothmoves/app/data/firestore/")
+            val inUiOrFeature = rel.startsWith("com/smoothmoves/app/ui/") || rel.startsWith("com/smoothmoves/app/feature/")
+
+            if (!inDataFirestore && firestoreImportRegex.containsMatchIn(text)) {
+                violations += "$rel imports com.google.firebase.firestore outside data/firestore"
+            }
+            if (inUiOrFeature && anyFirebaseImportRegex.containsMatchIn(text)) {
+                violations += "$rel imports Firebase classes inside ui/ or feature/"
+            }
+            if (transactionCallRegex.containsMatchIn(text)) {
+                violations += "$rel uses Firestore client transaction (forbidden by G16)"
+            }
+        }
+        assertTrue(
+            "Firestore boundary / G16 violations:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+    }
+
     private fun locateAppDirectory(): File {
         val userDir = File(System.getProperty("user.dir") ?: ".")
         return when {

@@ -2,10 +2,14 @@ package com.smoothmoves.app.ui.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,15 +20,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -33,25 +45,237 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.smoothmoves.app.AppContainer
 import com.smoothmoves.app.BuildConfig
 import com.smoothmoves.app.R
+import com.smoothmoves.app.data.repo.WriteFailure
+import com.smoothmoves.app.data.repo.WriteFailureKind
+import com.smoothmoves.app.data.session.AppSession
+import com.smoothmoves.app.data.session.SyncState
+import com.smoothmoves.app.feature.account.AccountRoute
+import com.smoothmoves.app.feature.account.AccountViewModel
+import com.smoothmoves.app.feature.auth.AuthRoute
+import com.smoothmoves.app.feature.auth.AuthViewModel
+import com.smoothmoves.app.feature.moves.ChooseMoveRoute
+import com.smoothmoves.app.feature.moves.ChooseMoveViewModel
+import com.smoothmoves.app.feature.moves.MoveSettingsRoute
+import com.smoothmoves.app.feature.moves.MoveSettingsViewModel
+import com.smoothmoves.app.feature.people.PeopleSpacesRoute
+import com.smoothmoves.app.feature.people.PeopleSpacesViewModel
 import com.smoothmoves.app.ui.components.CenteredScreenPane
 import com.smoothmoves.app.ui.components.EmptyStateSection
 import com.smoothmoves.app.ui.components.SectionCard
+import com.smoothmoves.app.ui.components.SyncChip
 import com.smoothmoves.app.ui.theme.SmoothMovesIcons
 import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
 import com.smoothmoves.app.ui.theme.SmoothMovesTargets
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SmoothMovesAppRoot(
+    container: AppContainer,
+    modifier: Modifier = Modifier,
+) {
+    val session by container.sessionCoordinator.session.collectAsStateWithLifecycle()
+    val syncState by container.syncStatusMonitor.syncState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+
+    when (val activeSession = session) {
+        AppSession.Restoring -> {
+            val loadingDescription = stringResource(R.string.state_loading)
+            Scaffold(
+                modifier = modifier,
+                containerColor = MaterialTheme.colorScheme.background,
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.semantics {
+                            contentDescription = loadingDescription
+                        },
+                    )
+                }
+            }
+        }
+
+        AppSession.SignedOut -> {
+            val authViewModel: AuthViewModel = viewModel(
+                factory = AuthViewModel.factory(
+                    authRepository = container.authRepository,
+                    functionsClient = container.functionsClient,
+                    networkMonitor = container.networkMonitor,
+                ),
+            )
+            Scaffold(
+                modifier = modifier,
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        },
+                    )
+                },
+            ) { innerPadding ->
+                AuthRoute(
+                    viewModel = authViewModel,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+        }
+
+        is AppSession.ChoosingMove -> {
+            val chooseViewModel: ChooseMoveViewModel = viewModel(
+                key = "choose_${activeSession.user.uid}",
+                factory = ChooseMoveViewModel.factory(
+                    functionsClient = container.functionsClient,
+                    networkMonitor = container.networkMonitor,
+                    onSelectMove = container.sessionCoordinator::selectMove,
+                    onSignOut = container.sessionCoordinator::signOutAndClearCache,
+                ),
+            )
+            Scaffold(
+                modifier = modifier,
+                containerColor = MaterialTheme.colorScheme.background,
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.title_choose_move),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        },
+                    )
+                },
+            ) { innerPadding ->
+                ChooseMoveRoute(
+                    moves = activeSession.moves,
+                    viewModel = chooseViewModel,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
+        }
+
+        is AppSession.InMove -> {
+            val moveId = activeSession.activeMoveId
+            SmoothMovesNavHost(
+                modifier = modifier,
+                moveTitle = activeSession.activeMove?.name,
+                syncState = syncState,
+                showSyncChip = true,
+                hasMultipleMoves = activeSession.moves.size > 1,
+                onSwitchMove = {
+                    coroutineScope.launch { container.sessionCoordinator.openMoveSwitcher() }
+                },
+                writeFailures = container.writeFailureFeed.writeFailures,
+                peopleSpacesContent = {
+                    val peopleVm: PeopleSpacesViewModel = viewModel(
+                        key = "people_$moveId",
+                        factory = PeopleSpacesViewModel.factory(
+                            moveId = moveId,
+                            currentUid = activeSession.user.uid,
+                            personRepository = container.personRepository,
+                            spaceRepository = container.spaceRepository,
+                            boxRepository = container.boxRepository,
+                            taskRepository = container.taskRepository,
+                        ),
+                    )
+                    PeopleSpacesRoute(viewModel = peopleVm)
+                },
+                moveSettingsContent = {
+                    val settingsVm: MoveSettingsViewModel = viewModel(
+                        key = "settings_$moveId",
+                        factory = MoveSettingsViewModel.factory(
+                            moveId = moveId,
+                            currentUid = activeSession.user.uid,
+                            initialRole = activeSession.role,
+                            hasMultipleMoves = activeSession.moves.size > 1,
+                            moveRepository = container.moveRepository,
+                            memberRepository = container.memberRepository,
+                            functionsClient = container.functionsClient,
+                            networkMonitor = container.networkMonitor,
+                            onSwitchMove = container.sessionCoordinator::openMoveSwitcher,
+                            onMoveExited = container.sessionCoordinator::handleMoveLeftOrDeleted,
+                        ),
+                    )
+                    MoveSettingsRoute(viewModel = settingsVm)
+                },
+                accountContent = {
+                    val accountVm: AccountViewModel = viewModel(
+                        key = "account_${activeSession.user.uid}",
+                        factory = AccountViewModel.factory(
+                            authRepository = container.authRepository,
+                            functionsClient = container.functionsClient,
+                            networkMonitor = container.networkMonitor,
+                            onSignOutCleanup = container.sessionCoordinator::signOutAndClearCache,
+                            onAccountDeletedCleanup = container.sessionCoordinator::completeAccountDeletionCleanup,
+                        ),
+                    )
+                    AccountRoute(viewModel = accountVm)
+                },
+            )
+
+            if (syncState == SyncState.AccessLost) {
+                AccessLostDialog(
+                    onAcknowledge = {
+                        coroutineScope.launch {
+                            container.sessionCoordinator.acknowledgeAccessLost(moveId)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun SmoothMovesNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = AppRoutes.HOME,
+    moveTitle: String? = null,
+    syncState: SyncState = SyncState.UpToDate,
+    showSyncChip: Boolean = false,
+    hasMultipleMoves: Boolean = false,
+    onSwitchMove: (() -> Unit)? = null,
+    writeFailures: Flow<WriteFailure> = emptyFlow(),
+    peopleSpacesContent: (@Composable () -> Unit)? = null,
+    moveSettingsContent: (@Composable () -> Unit)? = null,
+    accountContent: (@Composable () -> Unit)? = null,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val activeTopLevel = TopLevelDestination.fromRoute(currentRoute)
     val snackbarHostState = remember { SnackbarHostState() }
+    val writeFailedPermissionMsg = stringResource(R.string.write_failed_permission)
+    val writeFailedRejectedMsg = stringResource(R.string.write_failed_rejected)
+    val writeFailedGenericMsg = stringResource(R.string.write_failed_generic)
+
+    LaunchedEffect(
+        writeFailures,
+        writeFailedPermissionMsg,
+        writeFailedRejectedMsg,
+        writeFailedGenericMsg,
+    ) {
+        writeFailures.collect { failure ->
+            val msg = when (failure.kind) {
+                WriteFailureKind.PERMISSION_DENIED -> writeFailedPermissionMsg
+                WriteFailureKind.REJECTED_BY_SERVER -> writeFailedRejectedMsg
+                WriteFailureKind.UNKNOWN -> writeFailedGenericMsg
+            }
+            snackbarHostState.showSnackbar(message = msg)
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -60,12 +284,17 @@ fun SmoothMovesNavHost(
         topBar = {
             SmoothMovesTopBar(
                 currentRoute = currentRoute,
+                moveTitle = moveTitle,
                 isTopLevel = activeTopLevel != null || currentRoute == AppRoutes.AUTH || currentRoute == AppRoutes.MOVES,
+                showInMoveActions = activeTopLevel != null,
+                syncState = syncState,
+                showSyncChip = showSyncChip && activeTopLevel != null,
+                hasMultipleMoves = hasMultipleMoves,
+                onSwitchMove = onSwitchMove,
                 onNavigateUp = { navController.navigateUp() },
                 onOpenPeopleSpaces = { navController.navigateSingleTop(AppRoutes.PEOPLE) },
                 onOpenMoveSettings = { navController.navigateSingleTop(AppRoutes.MOVE_SETTINGS) },
                 onOpenAccount = { navController.navigateSingleTop(AppRoutes.ACCOUNT) },
-                showInMoveActions = activeTopLevel != null,
             )
         },
         bottomBar = {
@@ -104,23 +333,27 @@ fun SmoothMovesNavHost(
                 }
             }
             composable(AppRoutes.HOME) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.empty_home_boxes,
-                        bodyRes = R.string.empty_home_subtitle,
-                        primaryActionRes = R.string.action_make_labels,
-                        onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
-                    )
+                InMoveTabGate(syncState = syncState) {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.empty_home_boxes,
+                            bodyRes = R.string.empty_home_subtitle,
+                            primaryActionRes = R.string.action_make_labels,
+                            onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
+                        )
+                    }
                 }
             }
             composable(AppRoutes.BOXES) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.empty_boxes_title,
-                        bodyRes = R.string.empty_boxes_subtitle,
-                        primaryActionRes = R.string.action_make_labels,
-                        onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
-                    )
+                InMoveTabGate(syncState = syncState) {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.empty_boxes_title,
+                            bodyRes = R.string.empty_boxes_subtitle,
+                            primaryActionRes = R.string.action_make_labels,
+                            onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
+                        )
+                    }
                 }
             }
             composable(AppRoutes.SCAN) {
@@ -132,19 +365,23 @@ fun SmoothMovesNavHost(
                 }
             }
             composable(AppRoutes.PLAN) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.empty_plan_title,
-                        bodyRes = R.string.empty_plan_subtitle,
-                    )
+                InMoveTabGate(syncState = syncState) {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.empty_plan_title,
+                            bodyRes = R.string.empty_plan_subtitle,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.BUDGET) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.empty_budget_title,
-                        bodyRes = R.string.empty_budget_subtitle,
-                    )
+                InMoveTabGate(syncState = syncState) {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.empty_budget_title,
+                            bodyRes = R.string.empty_budget_subtitle,
+                        )
+                    }
                 }
             }
             composable(
@@ -167,52 +404,122 @@ fun SmoothMovesNavHost(
                 }
             }
             composable(AppRoutes.PEOPLE) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.title_people_spaces,
-                        bodyRes = R.string.empty_people_spaces_subtitle,
-                    )
+                if (peopleSpacesContent != null) {
+                    peopleSpacesContent()
+                } else {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.title_people_spaces,
+                            bodyRes = R.string.empty_people_spaces_subtitle,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.MOVE_SETTINGS) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.title_move_settings,
-                        bodyRes = R.string.empty_move_settings_subtitle,
-                    )
+                if (moveSettingsContent != null) {
+                    moveSettingsContent()
+                } else {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.title_move_settings,
+                            bodyRes = R.string.empty_move_settings_subtitle,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.MOVE_MEMBERS) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.title_move_members,
-                        bodyRes = R.string.empty_move_members_subtitle,
-                    )
+                if (moveSettingsContent != null) {
+                    moveSettingsContent()
+                } else {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.title_move_members,
+                            bodyRes = R.string.empty_move_members_subtitle,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.ACCOUNT) {
-                AccountScaffoldScreen()
+                if (accountContent != null) {
+                    accountContent()
+                } else {
+                    AccountScaffoldScreen()
+                }
             }
         }
     }
+}
+
+@Composable
+private fun InMoveTabGate(
+    syncState: SyncState,
+    content: @Composable () -> Unit,
+) {
+    if (syncState == SyncState.InitialLoad) {
+        CenteredScreenPane {
+            SectionCard {
+                Text(
+                    text = stringResource(R.string.sync_downloading),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
+    } else {
+        content()
+    }
+}
+
+@Composable
+private fun AccessLostDialog(
+    onAcknowledge: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onAcknowledge,
+        title = { Text(text = stringResource(R.string.access_lost_title)) },
+        text = { Text(text = stringResource(R.string.access_lost_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onAcknowledge,
+                modifier = Modifier.defaultMinSize(
+                    minWidth = SmoothMovesTargets.floor,
+                    minHeight = SmoothMovesTargets.floor,
+                ),
+            ) {
+                Text(text = stringResource(R.string.action_continue_to_moves))
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmoothMovesTopBar(
     currentRoute: String?,
+    moveTitle: String?,
     isTopLevel: Boolean,
     showInMoveActions: Boolean,
+    syncState: SyncState,
+    showSyncChip: Boolean,
+    hasMultipleMoves: Boolean,
+    onSwitchMove: (() -> Unit)?,
     onNavigateUp: () -> Unit,
     onOpenPeopleSpaces: () -> Unit,
     onOpenMoveSettings: () -> Unit,
     onOpenAccount: () -> Unit,
 ) {
+    val resolvedTitle = if (currentRoute == AppRoutes.HOME && !moveTitle.isNullOrBlank()) {
+        moveTitle
+    } else {
+        stringResource(titleResForRoute(currentRoute))
+    }
+
     TopAppBar(
         title = {
             Text(
-                text = stringResource(titleResForRoute(currentRoute)),
+                text = resolvedTitle,
                 style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         navigationIcon = {
@@ -237,6 +544,23 @@ private fun SmoothMovesTopBar(
                     horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.targetGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showSyncChip) {
+                        SyncChip(syncState = syncState)
+                    }
+                    if (hasMultipleMoves && onSwitchMove != null) {
+                        IconButton(
+                            onClick = onSwitchMove,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = SmoothMovesTargets.floor,
+                                minHeight = SmoothMovesTargets.floor,
+                            ),
+                        ) {
+                            Icon(
+                                painter = painterResource(SmoothMovesIcons.Sync),
+                                contentDescription = stringResource(R.string.action_switch_move),
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onOpenPeopleSpaces,
                         modifier = Modifier.defaultMinSize(

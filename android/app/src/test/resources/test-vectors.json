@@ -1,0 +1,243 @@
+{
+ "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+ "normalise": [
+  {
+   "input": "K7M2-QD4X",
+   "length": 8,
+   "expected": "K7M2QD4X"
+  },
+  {
+   "input": "k7m2qd4x",
+   "length": 8,
+   "expected": "K7M2QD4X"
+  },
+  {
+   "input": " k7m2 - qd4x ",
+   "length": 8,
+   "expected": "K7M2QD4X"
+  },
+  {
+   "input": "K7M2QD4X1",
+   "length": 8,
+   "expected": null
+  },
+  {
+   "input": "K7M2QD4",
+   "length": 8,
+   "expected": null
+  },
+  {
+   "input": "OIL0OIL0",
+   "length": 8,
+   "expected": "01100110"
+  },
+  {
+   "input": "K7M2-QD4U",
+   "length": 8,
+   "expected": null
+  },
+  {
+   "input": "AB12-CD34-X",
+   "length": 10,
+   "expected": null
+  },
+  {
+   "input": "ab12cd34xz",
+   "length": 10,
+   "expected": "AB12CD34XZ"
+  },
+  {
+   "input": "",
+   "length": 8,
+   "expected": null
+  }
+ ],
+ "qrPayload": {
+  "format": [
+   {
+    "code": "K7M2QD4X",
+    "expected": "SM1-K7M2QD4X"
+   }
+  ],
+  "parse": [
+   {
+    "input": "SM1-K7M2QD4X",
+    "expected": "K7M2QD4X"
+   },
+   {
+    "input": "SM1-k7m2qd4x",
+    "expected": null
+   },
+   {
+    "input": "SM2-K7M2QD4X",
+    "expected": null
+   },
+   {
+    "input": "https://example.com",
+    "expected": null
+   },
+   {
+    "input": "SM1-K7M2QD4",
+    "expected": null
+   },
+   {
+    "input": "SM1-K7M2QD4XX",
+    "expected": null
+   },
+   {
+    "input": "",
+    "expected": null
+   }
+  ],
+  "regex": "^SM1-[0-9A-HJKMNP-TV-Z]{8}$"
+ },
+ "dueDates": [
+  {
+   "moveDate": "2027-03-15",
+   "offsetDays": -42,
+   "expected": "2027-02-01"
+  },
+  {
+   "moveDate": "2027-03-15",
+   "offsetDays": 0,
+   "expected": "2027-03-15"
+  },
+  {
+   "moveDate": "2027-03-15",
+   "offsetDays": 7,
+   "expected": "2027-03-22"
+  },
+  {
+   "moveDate": "2027-03-15",
+   "offsetDays": -56,
+   "expected": "2027-01-18"
+  },
+  {
+   "moveDate": "2027-03-15",
+   "offsetDays": 30,
+   "expected": "2027-04-14"
+  },
+  {
+   "moveDate": "2028-03-05",
+   "offsetDays": -5,
+   "expected": "2028-02-29",
+   "note": "crosses a leap day"
+  },
+  {
+   "moveDate": "2027-01-05",
+   "offsetDays": -10,
+   "expected": "2026-12-26",
+   "note": "crosses a year boundary"
+  }
+ ],
+ "money": {
+  "note": "Parse with the device locale; store integer minor units (cents).",
+  "parse": [
+   {
+    "locale": "en-US",
+    "input": "1,234.50",
+    "minor": 123450
+   },
+   {
+    "locale": "de-DE",
+    "input": "1.234,50",
+    "minor": 123450
+   },
+   {
+    "locale": "en-US",
+    "input": "0.99",
+    "minor": 99
+   },
+   {
+    "locale": "en-US",
+    "input": "12",
+    "minor": 1200
+   }
+  ],
+  "reject": [
+   {
+    "locale": "en-US",
+    "input": "0"
+   },
+   {
+    "locale": "en-US",
+    "input": "-5"
+   },
+   {
+    "locale": "en-US",
+    "input": "12.345"
+   },
+   {
+    "locale": "en-US",
+    "input": "abc"
+   },
+   {
+    "locale": "en-US",
+    "input": ""
+   }
+  ]
+ },
+ "progress": {
+  "boxes": [
+   "PREPARED",
+   "PREPARED",
+   "PREPARED",
+   "PREPARED",
+   "PACKED",
+   "PACKED",
+   "PACKED",
+   "LOADED",
+   "LOADED",
+   "DELIVERED"
+  ],
+  "expected": {
+   "planned": 10,
+   "packed": {
+    "n": 6,
+    "pct": 60
+   },
+   "loaded": {
+    "n": 3,
+    "pct": 30
+   },
+   "delivered": {
+    "n": 1,
+    "pct": 10
+   },
+   "unpacked": {
+    "n": 0,
+    "pct": 0
+   },
+   "labelsReady": 4
+  },
+  "empty": {
+   "boxes": [],
+   "expected": "no boxes (never 0% or NaN)"
+  }
+ },
+ "budgetThresholds": {
+  "totalMinor": 100000,
+  "cases": [
+   {
+    "spentMinor": 79999,
+    "state": "OK"
+   },
+   {
+    "spentMinor": 80000,
+    "state": "WARNING"
+   },
+   {
+    "spentMinor": 99999,
+    "state": "WARNING"
+   },
+   {
+    "spentMinor": 100000,
+    "state": "OVER"
+   },
+   {
+    "spentMinor": 120000,
+    "state": "OVER"
+   }
+  ]
+ }
+}

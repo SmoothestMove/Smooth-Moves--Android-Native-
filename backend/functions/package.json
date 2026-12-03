@@ -1,0 +1,29 @@
+{
+  "name": "smooth-moves-functions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloud Functions for Smooth Moves (Firebase 2nd gen)",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:test": "tsc -p tsconfig.test.json",
+    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",
+    "test:unit": "npm run build:test && node --test lib-test/test/codes.test.js lib-test/test/seed.test.js",
+    "test": "npm run build && npm run build:test && node --test lib-test/test/codes.test.js lib-test/test/seed.test.js lib-test/test/functions.emulator.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "13.0.2",
+    "firebase-functions": "6.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "20.17.19",
+    "@typescript-eslint/eslint-plugin": "8.24.1",
+    "@typescript-eslint/parser": "8.24.1",
+    "eslint": "8.57.1",
+    "firebase-tools": "13.31.2",
+    "typescript": "5.7.3"
+  }
+}

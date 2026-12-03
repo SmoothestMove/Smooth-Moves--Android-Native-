@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "staging": "smooth-moves-staging",
+    "prod": "smooth-moves-prod-placeholder"
+  }
+}
