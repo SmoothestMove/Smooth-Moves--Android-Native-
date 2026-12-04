@@ -1,7 +1,11 @@
 package com.smoothmoves.app.testutil
 
+import com.smoothmoves.app.core.Ids
 import com.smoothmoves.app.data.repo.BoxFieldUpdates
 import com.smoothmoves.app.data.repo.BoxRepository
+import com.smoothmoves.app.data.repo.BudgetRepository
+import com.smoothmoves.app.data.repo.CategoryUpdates
+import com.smoothmoves.app.data.repo.ExpenseUpdates
 import com.smoothmoves.app.data.repo.NewPreparedBoxSpec
 import com.smoothmoves.app.data.repo.PersonRepository
 import com.smoothmoves.app.data.repo.PersonUpdates
@@ -12,8 +16,10 @@ import com.smoothmoves.app.data.repo.TaskRepository
 import com.smoothmoves.app.domain.model.ActivityEntry
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
+import com.smoothmoves.app.domain.model.Category
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.DueSource
+import com.smoothmoves.app.domain.model.Expense
 import com.smoothmoves.app.domain.model.Person
 import com.smoothmoves.app.domain.model.PhaseId
 import com.smoothmoves.app.domain.model.Provenance
@@ -175,6 +181,10 @@ class FakeBoxRepository(
 ) : BoxRepository {
     val boxesFlow = MutableStateFlow(initialBoxes)
     val activityFlow = MutableStateFlow(initialActivity)
+    var changeBoxStatusCallCount: Int = 0
+        private set
+    var repairBoxStatusCallCount: Int = 0
+        private set
 
     override fun observeBoxes(moveId: String): Flow<List<Box>> = boxesFlow
 
@@ -270,6 +280,7 @@ class FakeBoxRepository(
         optionalNewName: String?,
         actorUid: String,
     ) {
+        changeBoxStatusCallCount++
         boxesFlow.update { list ->
             list.map { b ->
                 if (b.id != boxId) {
@@ -297,6 +308,7 @@ class FakeBoxRepository(
     }
 
     override fun repairBoxStatus(moveId: String, boxId: String, repairedStatus: BoxStatus, actorUid: String) {
+        repairBoxStatusCallCount++
         boxesFlow.update { list ->
             list.map { if (it.id == boxId) it.copy(status = repairedStatus) else it }
         }
@@ -417,5 +429,137 @@ class FakeTaskRepository(
 
     override fun recreateTask(moveId: String, task: Task, actorUid: String) {
         tasksFlow.update { list -> list.filterNot { it.id == task.id } + task }
+    }
+}
+
+class FakeBudgetRepository(
+    initialCategories: List<Category> = emptyList(),
+    initialExpenses: List<Expense> = emptyList(),
+) : BudgetRepository {
+    val categoriesFlow = MutableStateFlow(initialCategories)
+    val expensesFlow = MutableStateFlow(initialExpenses)
+
+    override fun observeCategories(moveId: String): Flow<List<Category>> = categoriesFlow
+
+    override fun observeExpenses(moveId: String): Flow<List<Expense>> = expensesFlow
+
+    override fun createCategory(
+        moveId: String,
+        categoryId: String,
+        name: String,
+        plannedMinor: Long,
+        color: ColorKey,
+        icon: String,
+        actorUid: String,
+    ) {
+        val cat = Category(
+            id = categoryId,
+            name = name,
+            plannedMinor = plannedMinor,
+            color = color,
+            icon = icon,
+            systemKey = null,
+            provenance = fakeProvenance.copy(createdBy = actorUid, updatedBy = actorUid),
+        )
+        categoriesFlow.update { list -> list.filterNot { it.id == categoryId } + cat }
+    }
+
+    override fun updateCategory(moveId: String, categoryId: String, updates: CategoryUpdates, actorUid: String) {
+        categoriesFlow.update { list ->
+            list.map { c ->
+                if (c.id != categoryId) {
+                    c
+                } else {
+                    c.copy(
+                        name = updates.name ?: c.name,
+                        plannedMinor = updates.plannedMinor ?: c.plannedMinor,
+                        color = updates.color ?: c.color,
+                        icon = updates.icon ?: c.icon,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun deleteCategory(moveId: String, categoryId: String) {
+        categoriesFlow.update { list -> list.filterNot { it.id == categoryId } }
+    }
+
+    override fun deleteCategoryMovingExpensesToMiscBatch(
+        moveId: String,
+        categoryId: String,
+        expenseIds: List<String>,
+        actorUid: String,
+    ) {
+        val idSet = expenseIds.toSet()
+        categoriesFlow.update { list -> list.filterNot { it.id == categoryId } }
+        expensesFlow.update { list ->
+            list.map { e ->
+                if (e.id in idSet) e.copy(categoryId = Ids.CATEGORY_MISCELLANEOUS_ID) else e
+            }
+        }
+    }
+
+    override fun recreateCategoryAndRestoreExpensesBatch(
+        moveId: String,
+        category: Category,
+        expenseIdsToReassign: List<String>,
+        actorUid: String,
+    ) {
+        val idSet = expenseIdsToReassign.toSet()
+        categoriesFlow.update { list -> list.filterNot { it.id == category.id } + category }
+        expensesFlow.update { list ->
+            list.map { e ->
+                if (e.id in idSet) e.copy(categoryId = category.id) else e
+            }
+        }
+    }
+
+    override fun createExpense(
+        moveId: String,
+        expenseId: String,
+        categoryId: String,
+        amountMinor: Long,
+        date: String,
+        merchant: String,
+        note: String,
+        actorUid: String,
+    ) {
+        val expense = Expense(
+            id = expenseId,
+            categoryId = categoryId,
+            amountMinor = amountMinor,
+            date = date,
+            merchant = merchant,
+            note = note,
+            provenance = fakeProvenance.copy(createdBy = actorUid, updatedBy = actorUid),
+        )
+        expensesFlow.update { list -> list.filterNot { it.id == expenseId } + expense }
+    }
+
+    override fun updateExpense(moveId: String, expenseId: String, updates: ExpenseUpdates, actorUid: String) {
+        expensesFlow.update { list ->
+            list.map { e ->
+                if (e.id != expenseId) {
+                    e
+                } else {
+                    e.copy(
+                        categoryId = updates.categoryId ?: e.categoryId,
+                        amountMinor = updates.amountMinor ?: e.amountMinor,
+                        date = updates.date ?: e.date,
+                        merchant = updates.merchant ?: e.merchant,
+                        note = updates.note ?: e.note,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun deleteExpense(moveId: String, expenseId: String) {
+        expensesFlow.update { list -> list.filterNot { it.id == expenseId } }
+    }
+
+    override fun recreateExpense(moveId: String, expense: Expense, actorUid: String) {
+        expensesFlow.update { list -> list.filterNot { it.id == expense.id } + expense }
     }
 }

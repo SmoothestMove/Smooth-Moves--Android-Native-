@@ -1,0 +1,350 @@
+package com.smoothmoves.app.feature.dashboard
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.smoothmoves.app.core.Clock
+import com.smoothmoves.app.core.DateMath
+import com.smoothmoves.app.core.Ids
+import com.smoothmoves.app.core.Money
+import com.smoothmoves.app.core.MoveCountdown
+import com.smoothmoves.app.data.repo.BoxRepository
+import com.smoothmoves.app.data.repo.BudgetRepository
+import com.smoothmoves.app.data.repo.MemberRepository
+import com.smoothmoves.app.data.repo.MoveRepository
+import com.smoothmoves.app.data.repo.PersonRepository
+import com.smoothmoves.app.data.repo.SpaceRepository
+import com.smoothmoves.app.data.repo.TaskFieldUpdates
+import com.smoothmoves.app.data.repo.TaskRepository
+import com.smoothmoves.app.domain.model.ActivityEntry
+import com.smoothmoves.app.domain.model.Box
+import com.smoothmoves.app.domain.model.Member
+import com.smoothmoves.app.domain.model.Move
+import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.Task
+import com.smoothmoves.app.domain.model.TaskStatus
+import com.smoothmoves.app.domain.rules.BoxStatus
+import com.smoothmoves.app.domain.rules.BoxesProgress
+import com.smoothmoves.app.domain.rules.BudgetState
+import com.smoothmoves.app.domain.rules.BudgetSummary
+import com.smoothmoves.app.domain.rules.BudgetThresholdState
+import com.smoothmoves.app.domain.rules.MilestoneProgress
+import com.smoothmoves.app.domain.rules.PersonProgressSlice
+import com.smoothmoves.app.domain.rules.PlannerDateBucket
+import com.smoothmoves.app.domain.rules.PlannerViews
+import com.smoothmoves.app.domain.rules.SpaceProgressSlice
+import com.smoothmoves.app.domain.rules.StatusRules
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+
+data class RemovedUnusedLabelsUndo(
+    val eventId: String,
+    val deletedBoxes: List<Box>,
+)
+
+data class DashboardUiState(
+    val move: Move? = null,
+    val countdown: MoveCountdown = MoveCountdown.Unset,
+    val totalBoxesCount: Int = 0,
+    val linkedMePerson: Person? = null,
+    val filterMyBoxesOnly: Boolean = false,
+    val progress: BoxesProgress = BoxesProgress.Empty,
+    val unusedPreparedBoxesCount: Int = 0,
+    val showRemoveUnusedConfirm: Boolean = false,
+    val pendingUnusedLabelsUndo: RemovedUnusedLabelsUndo? = null,
+    val showPersonBreakdown: Boolean = false,
+    val showSpaceBreakdown: Boolean = false,
+    val personBreakdown: List<PersonProgressSlice> = emptyList(),
+    val spaceBreakdown: List<SpaceProgressSlice> = emptyList(),
+    val recentActivity: List<ActivityEntry> = emptyList(),
+    val membersByUid: Map<String, Member> = emptyMap(),
+    val budgetSummary: BudgetSummary = BudgetSummary(
+        budgetTotalMinor = null,
+        spentMinor = 0L,
+        remainingMinor = null,
+        plannedTotalMinor = 0L,
+        state = BudgetThresholdState.UNSET,
+        usedPercent = null,
+        overByMinor = 0L,
+    ),
+    val currencyCode: String = Money.DEFAULT_CURRENCY,
+    val nextTasks: List<Task> = emptyList(),
+)
+
+class DashboardViewModel(
+    private val moveId: String,
+    private val currentUid: String,
+    private val clock: Clock,
+    moveRepository: MoveRepository,
+    memberRepository: MemberRepository,
+    private val boxRepository: BoxRepository,
+    personRepository: PersonRepository,
+    spaceRepository: SpaceRepository,
+    private val taskRepository: TaskRepository,
+    budgetRepository: BudgetRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
+
+    private data class LocalToggleState(
+        val filterMyBoxesOnly: Boolean,
+        val showPersonBreakdown: Boolean,
+        val showSpaceBreakdown: Boolean,
+        val showRemoveUnusedConfirm: Boolean = false,
+        val pendingUnusedLabelsUndo: RemovedUnusedLabelsUndo? = null,
+    )
+
+    private val localState = MutableStateFlow(
+        LocalToggleState(
+            filterMyBoxesOnly = savedStateHandle[KEY_MY_BOXES] ?: false,
+            showPersonBreakdown = savedStateHandle[KEY_SHOW_BY_PERSON] ?: false,
+            showSpaceBreakdown = savedStateHandle[KEY_SHOW_BY_SPACE] ?: false,
+        ),
+    )
+
+    private val latestBoxes = MutableStateFlow<List<Box>>(emptyList())
+    private val repairedEntryIdsByBox = mutableMapOf<String, String>()
+
+    private val boxesAndRosterFlow = combine(
+        boxRepository.observeBoxes(moveId),
+        boxRepository.observeRecentActivity(moveId, limit = RECENT_ACTIVITY_QUERY_LIMIT),
+        personRepository.observePeople(moveId),
+        spaceRepository.observeSpaces(moveId),
+    ) { boxes, activity, people, spaces ->
+        BoxesAndRosterSnapshot(boxes, activity, people, spaces)
+    }
+
+    private val planAndBudgetFlow = combine(
+        moveRepository.observeMove(moveId),
+        memberRepository.observeMembers(moveId),
+        taskRepository.observeTasks(moveId),
+        budgetRepository.observeCategories(moveId),
+        budgetRepository.observeExpenses(moveId),
+    ) { move, members, tasks, categories, expenses ->
+        PlanAndBudgetSnapshot(move, members, tasks, categories, expenses)
+    }
+
+    val uiState: StateFlow<DashboardUiState> = combine(
+        boxesAndRosterFlow,
+        planAndBudgetFlow,
+        localState,
+    ) { roster, planBudget, local ->
+        latestBoxes.value = roster.boxes
+        repairDivergentBoxStatuses(roster.boxes, roster.activity)
+
+        val linkedMe = roster.people.firstOrNull { it.linkedUid == currentUid && !it.isArchived }
+        val targetBoxes = if (local.filterMyBoxesOnly && linkedMe != null) {
+            roster.boxes.filter { it.personId == linkedMe.id }
+        } else {
+            roster.boxes
+        }
+        val effectiveMyBoxesOnly = local.filterMyBoxesOnly && linkedMe != null
+
+        val unusedPrepared = roster.boxes.filter { it.status == BoxStatus.PREPARED }
+        val nextTasks = selectDashboardNextTasks(planBudget.tasks, clock)
+        val budgetSummary = BudgetState.summarize(
+            budgetTotalMinor = planBudget.move?.budgetTotalMinor,
+            categories = planBudget.categories,
+            expenses = planBudget.expenses,
+        )
+
+        DashboardUiState(
+            move = planBudget.move,
+            countdown = DateMath.countdown(clock, planBudget.move?.moveDate),
+            totalBoxesCount = roster.boxes.size,
+            linkedMePerson = linkedMe,
+            filterMyBoxesOnly = effectiveMyBoxesOnly,
+            progress = MilestoneProgress.milestoneProgress(targetBoxes),
+            unusedPreparedBoxesCount = unusedPrepared.size,
+            showRemoveUnusedConfirm = local.showRemoveUnusedConfirm && unusedPrepared.isNotEmpty(),
+            pendingUnusedLabelsUndo = local.pendingUnusedLabelsUndo,
+            showPersonBreakdown = local.showPersonBreakdown,
+            showSpaceBreakdown = local.showSpaceBreakdown,
+            personBreakdown = MilestoneProgress.byPerson(roster.boxes, roster.people),
+            spaceBreakdown = MilestoneProgress.bySpace(roster.boxes, roster.spaces),
+            recentActivity = roster.activity.take(RECENT_ACTIVITY_DISPLAY_LIMIT),
+            membersByUid = planBudget.members.associateBy { it.uid },
+            budgetSummary = budgetSummary,
+            currencyCode = planBudget.move?.currency ?: Money.DEFAULT_CURRENCY,
+            nextTasks = nextTasks,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = DashboardUiState(),
+    )
+
+    private fun repairDivergentBoxStatuses(
+        boxes: List<Box>,
+        recentActivity: List<ActivityEntry>,
+    ) {
+        if (boxes.isEmpty() || recentActivity.isEmpty()) return
+        val latestByBoxId = mutableMapOf<String, ActivityEntry>()
+        for (entry in recentActivity) {
+            if (entry.boxId !in latestByBoxId) {
+                latestByBoxId[entry.boxId] = entry
+            }
+        }
+        for (box in boxes) {
+            val latestEntry = latestByBoxId[box.id] ?: continue
+            val repairTarget = StatusRules.repairTargetStatus(box, latestEntry)
+            if (repairTarget != null && repairedEntryIdsByBox[box.id] != latestEntry.id) {
+                repairedEntryIdsByBox[box.id] = latestEntry.id
+                boxRepository.repairBoxStatus(moveId, box.id, repairTarget, currentUid)
+            }
+        }
+    }
+
+    fun toggleMyBoxesOnly() {
+        val next = !localState.value.filterMyBoxesOnly
+        savedStateHandle[KEY_MY_BOXES] = next
+        localState.update { it.copy(filterMyBoxesOnly = next) }
+    }
+
+    fun togglePersonBreakdown() {
+        val next = !localState.value.showPersonBreakdown
+        savedStateHandle[KEY_SHOW_BY_PERSON] = next
+        localState.update { it.copy(showPersonBreakdown = next) }
+    }
+
+    fun toggleSpaceBreakdown() {
+        val next = !localState.value.showSpaceBreakdown
+        savedStateHandle[KEY_SHOW_BY_SPACE] = next
+        localState.update { it.copy(showSpaceBreakdown = next) }
+    }
+
+    fun requestRemoveUnusedLabels() {
+        if (latestBoxes.value.any { it.status == BoxStatus.PREPARED }) {
+            localState.update { it.copy(showRemoveUnusedConfirm = true) }
+        }
+    }
+
+    fun dismissRemoveUnusedLabels() {
+        localState.update { it.copy(showRemoveUnusedConfirm = false) }
+    }
+
+    fun confirmRemoveUnusedLabels() {
+        val unused = latestBoxes.value.filter { it.status == BoxStatus.PREPARED }
+        if (unused.isEmpty()) {
+            localState.update { it.copy(showRemoveUnusedConfirm = false) }
+            return
+        }
+        boxRepository.deleteBoxesBatch(
+            moveId = moveId,
+            boxIds = unused.map { it.id },
+        )
+        localState.update {
+            it.copy(
+                showRemoveUnusedConfirm = false,
+                pendingUnusedLabelsUndo = RemovedUnusedLabelsUndo(
+                    eventId = Ids.newId(),
+                    deletedBoxes = unused,
+                ),
+            )
+        }
+    }
+
+    fun undoRemoveUnusedLabels() {
+        val pending = localState.value.pendingUnusedLabelsUndo ?: return
+        boxRepository.recreateBoxesBatch(
+            moveId = moveId,
+            boxes = pending.deletedBoxes,
+            actorUid = currentUid,
+        )
+        localState.update { it.copy(pendingUnusedLabelsUndo = null) }
+    }
+
+    fun clearUnusedLabelsUndo() {
+        localState.update { it.copy(pendingUnusedLabelsUndo = null) }
+    }
+
+    fun toggleTaskCompleted(task: Task) {
+        val targetStatus = if (task.status == TaskStatus.DONE) {
+            TaskStatus.TODO
+        } else {
+            TaskStatus.DONE
+        }
+        taskRepository.updateTask(
+            moveId = moveId,
+            taskId = task.id,
+            updates = TaskFieldUpdates(status = targetStatus),
+            actorUid = currentUid,
+        )
+    }
+
+    private data class BoxesAndRosterSnapshot(
+        val boxes: List<Box>,
+        val activity: List<ActivityEntry>,
+        val people: List<Person>,
+        val spaces: List<Space>,
+    )
+
+    private data class PlanAndBudgetSnapshot(
+        val move: Move?,
+        val members: List<Member>,
+        val tasks: List<Task>,
+        val categories: List<com.smoothmoves.app.domain.model.Category>,
+        val expenses: List<com.smoothmoves.app.domain.model.Expense>,
+    )
+
+    companion object {
+        private const val KEY_MY_BOXES = "dashboard_my_boxes_only"
+        private const val KEY_SHOW_BY_PERSON = "dashboard_show_by_person"
+        private const val KEY_SHOW_BY_SPACE = "dashboard_show_by_space"
+        private const val RECENT_ACTIVITY_QUERY_LIMIT = 50
+        private const val RECENT_ACTIVITY_DISPLAY_LIMIT = 10
+        private const val UPCOMING_DUE_LIMIT = 3
+
+        internal fun selectDashboardNextTasks(
+            tasks: List<Task>,
+            clock: Clock,
+        ): List<Task> {
+            val grouped = PlannerViews.groupByDateBucket(tasks, clock)
+            val overdue = grouped[PlannerDateBucket.OVERDUE].orEmpty()
+            val upcomingDated = (
+                grouped[PlannerDateBucket.TODAY].orEmpty() +
+                    grouped[PlannerDateBucket.THIS_WEEK].orEmpty() +
+                    grouped[PlannerDateBucket.NEXT_TWO_WEEKS].orEmpty() +
+                    grouped[PlannerDateBucket.LATER].orEmpty()
+                ).take(UPCOMING_DUE_LIMIT)
+            return overdue + upcomingDated
+        }
+
+        fun factory(
+            moveId: String,
+            currentUid: String,
+            clock: Clock,
+            moveRepository: MoveRepository,
+            memberRepository: MemberRepository,
+            boxRepository: BoxRepository,
+            personRepository: PersonRepository,
+            spaceRepository: SpaceRepository,
+            taskRepository: TaskRepository,
+            budgetRepository: BudgetRepository,
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                return DashboardViewModel(
+                    moveId = moveId,
+                    currentUid = currentUid,
+                    clock = clock,
+                    moveRepository = moveRepository,
+                    memberRepository = memberRepository,
+                    boxRepository = boxRepository,
+                    personRepository = personRepository,
+                    spaceRepository = spaceRepository,
+                    taskRepository = taskRepository,
+                    budgetRepository = budgetRepository,
+                    savedStateHandle = extras.createSavedStateHandle(),
+                ) as T
+            }
+        }
+    }
+}

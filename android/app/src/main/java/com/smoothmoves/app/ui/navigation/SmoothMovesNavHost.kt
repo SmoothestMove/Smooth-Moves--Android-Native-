@@ -26,8 +26,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -56,12 +59,23 @@ import com.smoothmoves.app.feature.account.AccountRoute
 import com.smoothmoves.app.feature.account.AccountViewModel
 import com.smoothmoves.app.feature.auth.AuthRoute
 import com.smoothmoves.app.feature.auth.AuthViewModel
+import com.smoothmoves.app.feature.boxes.BoxDetailRoute
+import com.smoothmoves.app.feature.boxes.BoxDetailViewModel
+import com.smoothmoves.app.feature.boxes.BoxesRoute
+import com.smoothmoves.app.feature.boxes.BoxesViewModel
+import com.smoothmoves.app.feature.dashboard.DashboardRoute
+import com.smoothmoves.app.feature.dashboard.DashboardViewModel
+import com.smoothmoves.app.feature.labels.LabelsMode
+import com.smoothmoves.app.feature.labels.LabelsRoute
+import com.smoothmoves.app.feature.labels.LabelsViewModel
 import com.smoothmoves.app.feature.moves.ChooseMoveRoute
 import com.smoothmoves.app.feature.moves.ChooseMoveViewModel
 import com.smoothmoves.app.feature.moves.MoveSettingsRoute
 import com.smoothmoves.app.feature.moves.MoveSettingsViewModel
 import com.smoothmoves.app.feature.people.PeopleSpacesRoute
 import com.smoothmoves.app.feature.people.PeopleSpacesViewModel
+import com.smoothmoves.app.feature.scan.ScanRoute
+import com.smoothmoves.app.feature.scan.ScanViewModel
 import com.smoothmoves.app.ui.components.CenteredScreenPane
 import com.smoothmoves.app.ui.components.EmptyStateSection
 import com.smoothmoves.app.ui.components.SectionCard
@@ -168,6 +182,9 @@ fun SmoothMovesAppRoot(
 
         is AppSession.InMove -> {
             val moveId = activeSession.activeMoveId
+            val currentUid = activeSession.user.uid
+            var requestedLabelsMode by rememberSaveable { mutableStateOf(LabelsMode.MAKE_SHEET) }
+
             SmoothMovesNavHost(
                 modifier = modifier,
                 moveTitle = activeSession.activeMove?.name,
@@ -178,6 +195,110 @@ fun SmoothMovesAppRoot(
                     coroutineScope.launch { container.sessionCoordinator.openMoveSwitcher() }
                 },
                 writeFailures = container.writeFailureFeed.writeFailures,
+                homeContent = { navController ->
+                    val dashboardVm: DashboardViewModel = viewModel(
+                        key = "dashboard_$moveId",
+                        factory = DashboardViewModel.factory(
+                            moveId = moveId,
+                            currentUid = currentUid,
+                            clock = container.clock,
+                            moveRepository = container.moveRepository,
+                            memberRepository = container.memberRepository,
+                            boxRepository = container.boxRepository,
+                            personRepository = container.personRepository,
+                            spaceRepository = container.spaceRepository,
+                            taskRepository = container.taskRepository,
+                            budgetRepository = container.budgetRepository,
+                        ),
+                    )
+                    DashboardRoute(
+                        viewModel = dashboardVm,
+                        onOpenScan = { navController.navigateToTopLevel(TopLevelDestination.SCAN) },
+                        onOpenMakeLabels = {
+                            requestedLabelsMode = LabelsMode.MAKE_SHEET
+                            navController.navigateSingleTop(AppRoutes.LABELS)
+                        },
+                        onOpenQuickAddBox = {
+                            requestedLabelsMode = LabelsMode.QUICK_ADD
+                            navController.navigateSingleTop(AppRoutes.LABELS)
+                        },
+                        onOpenBox = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
+                        onOpenPlan = { navController.navigateToTopLevel(TopLevelDestination.PLAN) },
+                        onOpenBudget = { navController.navigateToTopLevel(TopLevelDestination.BUDGET) },
+                        onOpenMoveSettings = { navController.navigateSingleTop(AppRoutes.MOVE_SETTINGS) },
+                    )
+                },
+                boxesContent = { navController ->
+                    val boxesVm: BoxesViewModel = viewModel(
+                        key = "boxes_$moveId",
+                        factory = BoxesViewModel.factory(
+                            moveId = moveId,
+                            currentUid = currentUid,
+                            boxRepository = container.boxRepository,
+                            personRepository = container.personRepository,
+                            spaceRepository = container.spaceRepository,
+                            onOpenBox = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
+                        ),
+                    )
+                    BoxesRoute(
+                        viewModel = boxesVm,
+                        onOpenBox = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
+                        onOpenLabels = {
+                            requestedLabelsMode = LabelsMode.MAKE_SHEET
+                            navController.navigateSingleTop(AppRoutes.LABELS)
+                        },
+                    )
+                },
+                scanContent = { navController ->
+                    val scanVm: ScanViewModel = viewModel(
+                        key = "scan_$moveId",
+                        factory = ScanViewModel.factory(
+                            moveId = moveId,
+                            currentUid = currentUid,
+                            clock = container.clock,
+                            boxRepository = container.boxRepository,
+                            onOpenBox = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
+                        ),
+                    )
+                    ScanRoute(viewModel = scanVm)
+                },
+                boxDetailContent = { boxId, navController ->
+                    val detailVm: BoxDetailViewModel = viewModel(
+                        key = "box_detail_${moveId}_$boxId",
+                        factory = BoxDetailViewModel.factory(
+                            moveId = moveId,
+                            boxId = boxId,
+                            currentUid = currentUid,
+                            boxRepository = container.boxRepository,
+                            personRepository = container.personRepository,
+                            spaceRepository = container.spaceRepository,
+                            memberRepository = container.memberRepository,
+                            onBoxDeletedNavigateBack = { navController.navigateUp() },
+                        ),
+                    )
+                    BoxDetailRoute(viewModel = detailVm)
+                },
+                labelsContent = { navController ->
+                    val labelsVm: LabelsViewModel = viewModel(
+                        key = "labels_$moveId",
+                        factory = LabelsViewModel.factory(
+                            moveId = moveId,
+                            currentUid = currentUid,
+                            boxRepository = container.boxRepository,
+                            personRepository = container.personRepository,
+                            spaceRepository = container.spaceRepository,
+                            labelPdfExporter = container.labelPdfExporter,
+                            onBoxQuickCreated = { boxId ->
+                                navController.popBackStack()
+                                navController.navigateSingleTop(AppRoutes.boxDetail(boxId))
+                            },
+                        ),
+                    )
+                    LaunchedEffect(requestedLabelsMode) {
+                        labelsVm.setMode(requestedLabelsMode)
+                    }
+                    LabelsRoute(viewModel = labelsVm)
+                },
                 peopleSpacesContent = {
                     val peopleVm: PeopleSpacesViewModel = viewModel(
                         key = "people_$moveId",
@@ -249,6 +370,11 @@ fun SmoothMovesNavHost(
     hasMultipleMoves: Boolean = false,
     onSwitchMove: (() -> Unit)? = null,
     writeFailures: Flow<WriteFailure> = emptyFlow(),
+    homeContent: (@Composable (NavHostController) -> Unit)? = null,
+    boxesContent: (@Composable (NavHostController) -> Unit)? = null,
+    scanContent: (@Composable (NavHostController) -> Unit)? = null,
+    boxDetailContent: (@Composable (String, NavHostController) -> Unit)? = null,
+    labelsContent: (@Composable (NavHostController) -> Unit)? = null,
     peopleSpacesContent: (@Composable () -> Unit)? = null,
     moveSettingsContent: (@Composable () -> Unit)? = null,
     accountContent: (@Composable () -> Unit)? = null,
@@ -334,34 +460,46 @@ fun SmoothMovesNavHost(
             }
             composable(AppRoutes.HOME) {
                 InMoveTabGate(syncState = syncState) {
-                    CenteredScreenPane {
-                        EmptyStateSection(
-                            titleRes = R.string.empty_home_boxes,
-                            bodyRes = R.string.empty_home_subtitle,
-                            primaryActionRes = R.string.action_make_labels,
-                            onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
-                        )
+                    if (homeContent != null) {
+                        homeContent(navController)
+                    } else {
+                        CenteredScreenPane {
+                            EmptyStateSection(
+                                titleRes = R.string.empty_home_boxes,
+                                bodyRes = R.string.empty_home_subtitle,
+                                primaryActionRes = R.string.action_make_labels,
+                                onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
+                            )
+                        }
                     }
                 }
             }
             composable(AppRoutes.BOXES) {
                 InMoveTabGate(syncState = syncState) {
-                    CenteredScreenPane {
-                        EmptyStateSection(
-                            titleRes = R.string.empty_boxes_title,
-                            bodyRes = R.string.empty_boxes_subtitle,
-                            primaryActionRes = R.string.action_make_labels,
-                            onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
-                        )
+                    if (boxesContent != null) {
+                        boxesContent(navController)
+                    } else {
+                        CenteredScreenPane {
+                            EmptyStateSection(
+                                titleRes = R.string.empty_boxes_title,
+                                bodyRes = R.string.empty_boxes_subtitle,
+                                primaryActionRes = R.string.action_make_labels,
+                                onPrimaryAction = { navController.navigateSingleTop(AppRoutes.LABELS) },
+                            )
+                        }
                     }
                 }
             }
             composable(AppRoutes.SCAN) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.empty_scan_title,
-                        bodyRes = R.string.empty_scan_subtitle,
-                    )
+                if (scanContent != null) {
+                    scanContent(navController)
+                } else {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.empty_scan_title,
+                            bodyRes = R.string.empty_scan_subtitle,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.PLAN) {
@@ -387,20 +525,29 @@ fun SmoothMovesNavHost(
             composable(
                 route = AppRoutes.BOX_DETAIL,
                 arguments = listOf(navArgument(AppRoutes.BOX_ID_ARG) { type = NavType.StringType }),
-            ) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.title_box_details,
-                        bodyRes = R.string.box_details_not_found,
-                    )
+            ) { entry ->
+                val boxId = entry.arguments?.getString(AppRoutes.BOX_ID_ARG).orEmpty()
+                if (boxDetailContent != null && boxId.isNotEmpty()) {
+                    boxDetailContent(boxId, navController)
+                } else {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.title_box_details,
+                            bodyRes = R.string.box_details_not_found,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.LABELS) {
-                CenteredScreenPane {
-                    EmptyStateSection(
-                        titleRes = R.string.title_labels,
-                        bodyRes = R.string.empty_labels_subtitle,
-                    )
+                if (labelsContent != null) {
+                    labelsContent(navController)
+                } else {
+                    CenteredScreenPane {
+                        EmptyStateSection(
+                            titleRes = R.string.title_labels,
+                            bodyRes = R.string.empty_labels_subtitle,
+                        )
+                    }
                 }
             }
             composable(AppRoutes.PEOPLE) {

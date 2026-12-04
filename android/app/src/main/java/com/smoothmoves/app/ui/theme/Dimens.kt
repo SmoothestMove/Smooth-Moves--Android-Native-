@@ -37,4 +37,13 @@ object SmoothMovesTargets {
 
     /** Read-only status badge minimum height. */
     val statusChipMinHeight = 32.dp
+
+    /** On-screen QR code display size on Box Details. */
+    val qrDisplaySize = 200.dp
+
+    /** Framing guide square size on the Scanner screen. */
+    val scannerGuideSize = 240.dp
+
+    /** Milestone progress bar track height. */
+    val progressBarHeight = 10.dp
 }

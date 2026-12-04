@@ -29,6 +29,8 @@ import com.smoothmoves.app.data.session.PreferencesSessionStore
 import com.smoothmoves.app.data.session.SessionCoordinator
 import com.smoothmoves.app.data.session.SessionStore
 import com.smoothmoves.app.data.session.SyncStatusMonitor
+import com.smoothmoves.app.feature.labels.AndroidLabelPdfExporter
+import com.smoothmoves.app.feature.labels.LabelPdfExporter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +99,11 @@ class AppContainer(
         provider = firestoreProvider,
         metadataSink = syncStatusMonitor,
         appScope = appScope,
+    )
+
+    val labelPdfExporter: LabelPdfExporter = AndroidLabelPdfExporter(
+        appContext = appContext,
+        defaultDispatcher = defaultDispatcher,
     )
 
     val sessionCoordinator: SessionCoordinator = SessionCoordinator(

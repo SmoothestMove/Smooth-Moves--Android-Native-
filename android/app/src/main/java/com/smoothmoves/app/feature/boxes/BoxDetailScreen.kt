@@ -1,0 +1,496 @@
+package com.smoothmoves.app.feature.boxes
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.smoothmoves.app.R
+import com.smoothmoves.app.domain.model.Box
+import com.smoothmoves.app.domain.model.ColorKey
+import com.smoothmoves.app.domain.model.SpaceKind
+import com.smoothmoves.app.domain.rules.BoxStatus
+import com.smoothmoves.app.domain.rules.StatusRules
+import com.smoothmoves.app.ui.components.CenteredScreenPane
+import com.smoothmoves.app.ui.components.EmptyStateSection
+import com.smoothmoves.app.ui.components.PersonPicker
+import com.smoothmoves.app.ui.components.PrimaryActionButton
+import com.smoothmoves.app.ui.components.QrCodeImage
+import com.smoothmoves.app.ui.components.SectionCard
+import com.smoothmoves.app.ui.components.SemanticBanner
+import com.smoothmoves.app.ui.components.SpacePicker
+import com.smoothmoves.app.ui.components.StatusChip
+import com.smoothmoves.app.ui.components.boxStatusLabelRes
+import com.smoothmoves.app.ui.theme.SmoothMovesIcons
+import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
+import com.smoothmoves.app.ui.theme.SmoothMovesTargets
+import com.smoothmoves.app.ui.theme.SmoothMovesThemeTokens
+
+@Composable
+fun BoxDetailRoute(
+    viewModel: BoxDetailViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    BoxDetailScreen(
+        state = state,
+        onNameChange = viewModel::onNameChange,
+        onNotesChange = viewModel::onNotesChange,
+        onSaveDetails = viewModel::saveNameAndNotes,
+        onSelectPerson = viewModel::selectPerson,
+        onSelectSpace = viewModel::selectSpace,
+        onCreatePersonInline = viewModel::createPersonInline,
+        onCreateSpaceInline = viewModel::createSpaceInline,
+        onNewItemInputChange = viewModel::onNewItemInputChange,
+        onAddItem = viewModel::addItem,
+        onRemoveItemAt = viewModel::removeItemAt,
+        onRequestStatusChange = viewModel::requestStatusChange,
+        onDismissStatusJump = viewModel::dismissStatusJumpConfirmation,
+        onConfirmStatusJump = viewModel::confirmStatusJump,
+        onAdvanceNameInputChange = viewModel::onAdvanceNameInputChange,
+        onDismissAdvanceNamePrompt = viewModel::dismissAdvanceNamePrompt,
+        onConfirmAdvanceWithName = viewModel::confirmAdvanceWithName,
+        onRequestReplaceDuplicate = viewModel::requestReplaceDuplicateCode,
+        onDismissReplaceDuplicate = viewModel::dismissReplaceDuplicateCode,
+        onConfirmReplaceDuplicate = viewModel::confirmReplaceDuplicateCode,
+        onDeleteBox = viewModel::deleteBox,
+        onUndo = viewModel::undoPendingAction,
+        onUndoDismissed = viewModel::clearPendingUndo,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BoxDetailScreen(
+    state: BoxDetailUiState,
+    onNameChange: (String) -> Unit,
+    onNotesChange: (String) -> Unit,
+    onSaveDetails: () -> Unit,
+    onSelectPerson: (String?) -> Unit,
+    onSelectSpace: (String?) -> Unit,
+    onCreatePersonInline: (String, String, ColorKey, Boolean) -> String,
+    onCreateSpaceInline: (String, SpaceKind, ColorKey) -> String,
+    onNewItemInputChange: (String) -> Unit,
+    onAddItem: () -> Unit,
+    onRemoveItemAt: (Int) -> Unit,
+    onRequestStatusChange: (BoxStatus) -> Unit,
+    onDismissStatusJump: () -> Unit,
+    onConfirmStatusJump: () -> Unit,
+    onAdvanceNameInputChange: (String) -> Unit,
+    onDismissAdvanceNamePrompt: () -> Unit,
+    onConfirmAdvanceWithName: () -> Unit,
+    onRequestReplaceDuplicate: () -> Unit,
+    onDismissReplaceDuplicate: () -> Unit,
+    onConfirmReplaceDuplicate: () -> Unit,
+    onDeleteBox: () -> Unit,
+    onUndo: () -> Unit,
+    onUndoDismissed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val extended = SmoothMovesThemeTokens.extendedColors
+    val undoLabel = stringResource(R.string.action_undo)
+
+    val undoMessage = when (val pending = state.pendingUndo) {
+        is BoxesUndoAction.StatusAdvanced -> stringResource(
+            R.string.snackbar_status_changed,
+            pending.boxDisplayLabel,
+            stringResource(boxStatusLabelRes(pending.appliedStatus)),
+        )
+        is BoxesUndoAction.BoxDeleted -> stringResource(
+            R.string.snackbar_box_deleted,
+            pending.boxDisplayLabel,
+        )
+        null -> null
+    }
+
+    LaunchedEffect(state.pendingUndo?.eventId) {
+        if (state.pendingUndo != null && undoMessage != null) {
+            val res = snackbarHostState.showSnackbar(
+                message = undoMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (res == SnackbarResult.ActionPerformed) onUndo() else onUndoDismissed()
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
+        val box = state.box
+        if (box == null) {
+            CenteredScreenPane(modifier = Modifier.padding(innerPadding)) {
+                EmptyStateSection(
+                    titleRes = R.string.title_box_details,
+                    bodyRes = R.string.box_details_not_found,
+                )
+            }
+        } else {
+            val nextStatus = StatusRules.nextStep(box.status)
+
+            CenteredScreenPane(modifier = Modifier.padding(innerPadding)) {
+                if (state.isDuplicateShortCode) {
+                    SemanticBanner(
+                        iconRes = SmoothMovesIcons.Warning,
+                        messageRes = R.string.box_duplicate_code_banner,
+                        containerColor = extended.warningContainer,
+                        contentColor = extended.onWarningContainer,
+                    )
+                    OutlinedButton(
+                        onClick = onRequestReplaceDuplicate,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                    ) {
+                        Text(text = stringResource(R.string.action_replace_duplicate_label))
+                    }
+                }
+
+                QrAndStatusCard(
+                    box = box,
+                    context = context,
+                    onRequestStatusChange = onRequestStatusChange,
+                )
+
+                nextStatus?.let { next ->
+                    Button(
+                        onClick = { onRequestStatusChange(next) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier1),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.action_advance_to_format,
+                                stringResource(boxStatusLabelRes(next)),
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+
+                SectionCard {
+                    OutlinedTextField(
+                        value = state.editedName,
+                        onValueChange = onNameChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                        label = { Text(text = stringResource(R.string.box_field_name)) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = state.editedNotes,
+                        onValueChange = onNotesChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(text = stringResource(R.string.box_field_notes)) },
+                    )
+                    Button(
+                        onClick = onSaveDetails,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                    ) {
+                        Text(text = stringResource(R.string.box_save_details))
+                    }
+
+                    PersonPicker(
+                        people = state.people,
+                        selectedPersonId = box.personId,
+                        onSelectPersonId = onSelectPerson,
+                        onCreatePersonInline = onCreatePersonInline,
+                    )
+
+                    SpacePicker(
+                        spaces = state.spaces,
+                        selectedSpaceId = box.destinationSpaceId,
+                        onSelectSpaceId = onSelectSpace,
+                        onCreateSpaceInline = onCreateSpaceInline,
+                    )
+                }
+
+                BoxItemsCard(
+                    items = box.items,
+                    newItemInput = state.newItemInput,
+                    onNewItemInputChange = onNewItemInputChange,
+                    onAddItem = onAddItem,
+                    onRemoveItemAt = onRemoveItemAt,
+                )
+
+                BoxHistoryCard(state = state)
+
+                Button(
+                    onClick = onDeleteBox,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    Text(text = stringResource(R.string.action_delete_box))
+                }
+            }
+        }
+    }
+
+    BoxDetailDialogs(
+        state = state,
+        onDismissStatusJump = onDismissStatusJump,
+        onConfirmStatusJump = onConfirmStatusJump,
+        onAdvanceNameInputChange = onAdvanceNameInputChange,
+        onDismissAdvanceNamePrompt = onDismissAdvanceNamePrompt,
+        onConfirmAdvanceWithName = onConfirmAdvanceWithName,
+        onDismissReplaceDuplicate = onDismissReplaceDuplicate,
+        onConfirmReplaceDuplicate = onConfirmReplaceDuplicate,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QrAndStatusCard(
+    box: Box,
+    context: Context,
+    onRequestStatusChange: (BoxStatus) -> Unit,
+) {
+    SectionCard {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+        ) {
+            QrCodeImage(shortCode = box.shortCode)
+            Text(
+                text = box.formattedShortCode,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            OutlinedButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText(box.formattedShortCode, box.formattedShortCode))
+                },
+                modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
+            ) {
+                Text(text = stringResource(R.string.action_copy_code))
+            }
+            StatusChip(status = box.status)
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+        ) {
+            BoxStatus.PIPELINE.forEach { step ->
+                FilterChip(
+                    selected = box.status == step,
+                    onClick = { onRequestStatusChange(step) },
+                    modifier = Modifier.heightIn(min = SmoothMovesTargets.tier2),
+                    label = { Text(text = stringResource(boxStatusLabelRes(step))) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxItemsCard(
+    items: List<String>,
+    newItemInput: String,
+    onNewItemInputChange: (String) -> Unit,
+    onAddItem: () -> Unit,
+    onRemoveItemAt: (Int) -> Unit,
+) {
+    SectionCard {
+        Text(
+            text = stringResource(R.string.box_items_heading),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = newItemInput,
+                onValueChange = onNewItemInputChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = SmoothMovesTargets.tier2),
+                singleLine = true,
+                label = { Text(text = stringResource(R.string.box_new_item_label)) },
+            )
+            Button(
+                onClick = onAddItem,
+                enabled = newItemInput.isNotBlank(),
+                modifier = Modifier.heightIn(min = SmoothMovesTargets.tier2),
+            ) {
+                Text(text = stringResource(R.string.action_add_item))
+            }
+        }
+        items.forEachIndexed { index, itemText ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.floor),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = itemText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { onRemoveItemAt(index) },
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = SmoothMovesTargets.floor,
+                        minHeight = SmoothMovesTargets.floor,
+                    ),
+                ) {
+                    Icon(
+                        painter = painterResource(SmoothMovesIcons.Delete),
+                        contentDescription = stringResource(R.string.action_remove_item, itemText),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxHistoryCard(state: BoxDetailUiState) {
+    if (state.history.isEmpty()) return
+    SectionCard {
+        Text(
+            text = stringResource(R.string.box_history_heading),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        state.history.forEach { entry ->
+            val toLabel = stringResource(boxStatusLabelRes(entry.toStatus))
+            val transitionText = if (entry.fromStatus != null) {
+                stringResource(
+                    R.string.box_history_from_to_format,
+                    stringResource(boxStatusLabelRes(entry.fromStatus)),
+                    toLabel,
+                )
+            } else {
+                toLabel
+            }
+            val actorName = state.membersByUid[entry.by]?.displayName ?: entry.by
+            Text(
+                text = stringResource(R.string.box_history_entry_format, transitionText, actorName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxDetailDialogs(
+    state: BoxDetailUiState,
+    onDismissStatusJump: () -> Unit,
+    onConfirmStatusJump: () -> Unit,
+    onAdvanceNameInputChange: (String) -> Unit,
+    onDismissAdvanceNamePrompt: () -> Unit,
+    onConfirmAdvanceWithName: () -> Unit,
+    onDismissReplaceDuplicate: () -> Unit,
+    onConfirmReplaceDuplicate: () -> Unit,
+) {
+    state.pendingStatusJump?.let { jump ->
+        AlertDialog(
+            onDismissRequest = onDismissStatusJump,
+            title = {
+                Text(
+                    text = stringResource(
+                        R.string.confirm_status_jump_title,
+                        stringResource(boxStatusLabelRes(jump.fromStatus)),
+                        stringResource(boxStatusLabelRes(jump.toStatus)),
+                    ),
+                )
+            },
+            text = { Text(text = stringResource(R.string.confirm_status_jump_body)) },
+            dismissButton = {
+                TextButton(onClick = onDismissStatusJump) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmStatusJump) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+        )
+    }
+
+    if (state.showNamePromptForAdvance && state.box != null) {
+        UnnamedPreparedBoxDialog(
+            formattedShortCode = state.box.formattedShortCode,
+            nameInput = state.advanceNameInput,
+            onNameInputChange = onAdvanceNameInputChange,
+            onDismiss = onDismissAdvanceNamePrompt,
+            onConfirm = onConfirmAdvanceWithName,
+        )
+    }
+
+    if (state.showReplaceDuplicateConfirm) {
+        AlertDialog(
+            onDismissRequest = onDismissReplaceDuplicate,
+            title = { Text(text = stringResource(R.string.confirm_replace_label_title)) },
+            text = { Text(text = stringResource(R.string.confirm_replace_label_body)) },
+            dismissButton = {
+                TextButton(onClick = onDismissReplaceDuplicate) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmReplaceDuplicate) {
+                    Text(text = stringResource(R.string.action_confirm))
+                }
+            },
+        )
+    }
+}

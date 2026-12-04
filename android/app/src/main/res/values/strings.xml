@@ -218,6 +218,125 @@
     <string name="picker_space_label">Destination space</string>
     <string name="picker_space_unassigned">No space selected</string>
     <string name="picker_space_add_new">Add new space</string>
+
+    <!-- Boxes, QR, Labels, Scanner, and Dashboard Progress (S1, S4) -->
+    <string name="qr_content_description">QR code for box %1$s</string>
+    <string name="box_code_copied">Box code %1$s copied.</string>
+    <string name="action_open_box">Open box</string>
+    <string name="action_find_by_code">Find by code</string>
+    <string name="manual_code_title">Enter box code</string>
+    <string name="manual_code_field_label">8-character box code</string>
+    <string name="manual_code_helper">Format: K7M2-QD4X</string>
+    <string name="error_manual_code_invalid">Enter a valid 8-character Smooth Moves box code.</string>
+    <string name="error_box_code_not_found">No box with this code in this move.</string>
+    <string name="error_qr_not_smooth_moves">That isn\'t a Smooth Moves label.</string>
+
+    <!-- Dashboard (F-HOME-1..8) -->
+    <string name="home_countdown_days_until">%1$d days to go</string>
+    <string name="home_countdown_one_day">1 day to go</string>
+    <string name="home_countdown_move_day">Move day</string>
+    <string name="home_countdown_days_since">%1$d days since move day</string>
+    <string name="home_set_move_date_prompt">Set your move date</string>
+    <string name="home_progress_heading">Box progress</string>
+    <string name="home_my_boxes_filter">My boxes only</string>
+    <string name="home_milestone_packed">Packed</string>
+    <string name="home_milestone_loaded">Loaded</string>
+    <string name="home_milestone_delivered">Delivered</string>
+    <string name="home_milestone_unpacked">Unpacked</string>
+    <string name="home_progress_value_format">%1$d / %2$d (%3$d%%)</string>
+    <string name="home_labels_ready_format">Labels ready: %1$d</string>
+    <string name="action_remove_unused_labels">Remove unused labels</string>
+    <string name="confirm_remove_labels_title">Remove %1$d unused labels?</string>
+    <string name="confirm_remove_labels_body">This deletes %1$d unused prepared labels that have not been packed yet.</string>
+    <string name="snackbar_unused_labels_removed">Removed %1$d unused labels.</string>
+    <string name="home_breakdown_by_person">Progress by helper</string>
+    <string name="home_breakdown_by_space">Progress by space</string>
+    <string name="action_show_breakdown">Show</string>
+    <string name="action_hide_breakdown">Hide</string>
+    <string name="home_recent_activity_heading">Recent activity</string>
+    <string name="home_activity_row_format">%1$s → %2$s</string>
+    <string name="home_budget_card_heading">Budget</string>
+    <string name="home_budget_summary_format">Spent %1$s of %2$s</string>
+    <string name="home_budget_no_total_format">Spent %1$s · Set your total budget</string>
+    <string name="home_next_tasks_heading">Next tasks</string>
+    <string name="home_no_upcoming_tasks">All current tasks are up to date.</string>
+    <string name="home_quick_actions_heading">Quick actions</string>
+
+    <!-- Boxes List & Box Details (F-BOX-1..8, F-BXD-1..8) -->
+    <string name="boxes_search_label">Search by name or code</string>
+    <string name="boxes_filter_all_statuses">All statuses</string>
+    <string name="boxes_filter_all_people">All helpers</string>
+    <string name="boxes_filter_all_spaces">All spaces</string>
+    <string name="boxes_sort_newest">Sort: Newest</string>
+    <string name="boxes_sort_name">Sort: Name</string>
+    <string name="boxes_no_results_title">No matching boxes</string>
+    <string name="boxes_no_results_body">Clear your search or filters to see all boxes in this move.</string>
+    <string name="action_clear_filters">Clear filters</string>
+    <string name="box_unnamed_label">Unnamed label (%1$s)</string>
+    <string name="action_advance_to_format">Move to %1$s</string>
+    <string name="snackbar_status_changed">%1$s is now %2$s.</string>
+    <string name="snackbar_box_deleted">%1$s deleted.</string>
+    <string name="confirm_status_jump_title">Change status from %1$s to %2$s?</string>
+    <string name="confirm_status_jump_body">This skips or reverses steps in the normal moving pipeline.</string>
+    <string name="prompt_name_prepared_box_title">Name this box</string>
+    <string name="prompt_name_prepared_box_body">Give box %1$s a name as you mark it Packed.</string>
+    <string name="box_field_name">Box name</string>
+    <string name="box_field_notes">Notes</string>
+    <string name="box_save_details">Save box details</string>
+    <string name="box_items_heading">Items inside</string>
+    <string name="box_new_item_label">Add an item</string>
+    <string name="action_add_item">Add</string>
+    <string name="action_remove_item">Remove %1$s</string>
+    <string name="box_history_heading">Status history</string>
+    <string name="box_history_entry_format">%1$s · %2$s</string>
+    <string name="box_history_from_to_format">%1$s → %2$s</string>
+    <string name="action_delete_box">Delete box</string>
+    <string name="box_duplicate_code_banner">Duplicate label — create a new label for this box so each QR code is unique.</string>
+    <string name="action_replace_duplicate_label">Create new label</string>
+    <string name="confirm_replace_label_title">Replace duplicate label?</string>
+    <string name="confirm_replace_label_body">This assigns a new short code and QR to this box. Print or write the new code on the box.</string>
+
+    <!-- Add Box & Make Labels (F-LAB-1..5) -->
+    <string name="labels_tab_make_sheet">Make label sheet</string>
+    <string name="labels_tab_quick_add">Quick add one box</string>
+    <string name="labels_quick_add_name_optional">Box name (leave blank for an empty label)</string>
+    <string name="labels_quick_add_submit">Create box</string>
+    <string name="labels_count_heading">How many labels?</string>
+    <string name="labels_count_12">12</string>
+    <string name="labels_count_24">24</string>
+    <string name="labels_count_36">36</string>
+    <string name="labels_custom_count_label">Custom count (1 to 120)</string>
+    <string name="error_labels_count_invalid">Choose between 1 and 120 labels.</string>
+    <plurals name="labels_pages_preview">
+        <item quantity="one">%d page (up to 12 labels per page)</item>
+        <item quantity="other">%d pages (12 labels per page)</item>
+    </plurals>
+    <string name="labels_generate_pdf">Create labels &amp; PDF</string>
+    <string name="labels_generating_progress">Creating label PDF…</string>
+    <string name="labels_ready_title">Label PDF ready</string>
+    <string name="labels_ready_body">Created %1$d box labels across %2$d PDF pages.</string>
+    <string name="action_open_pdf">Open PDF</string>
+    <string name="action_share_pdf">Share PDF</string>
+    <string name="error_labels_pdf_failed">Couldn\'t create the PDF. Check storage space and try again.</string>
+
+    <!-- Scanner (F-SCN-1..9) -->
+    <string name="scan_mode_lookup">Look up</string>
+    <string name="scan_mode_advance">Move forward</string>
+    <string name="scan_torch_on">Turn torch off</string>
+    <string name="scan_torch_off">Turn torch on</string>
+    <string name="scan_framing_hint">Point camera at a Smooth Moves QR label</string>
+    <string name="scan_result_advanced_format">%1$s — now %2$s</string>
+    <string name="scan_result_already_unpacked_format">%1$s — already Unpacked</string>
+    <string name="scan_perm_rationale_title">Scan QR box labels</string>
+    <string name="scan_perm_rationale_body">Allow camera access to scan QR labels on your moving boxes, or type a box\'s 8-character code at any time.</string>
+    <string name="action_allow_camera">Allow camera</string>
+    <string name="scan_perm_denied_title">Camera access is off</string>
+    <string name="scan_perm_denied_body">You can try granting camera access again or type any box code below.</string>
+    <string name="scan_perm_permanent_title">Camera blocked in Settings</string>
+    <string name="scan_perm_permanent_body">Open system app settings to enable camera access, or type any box code below.</string>
+    <string name="action_open_app_settings">Open settings</string>
+    <string name="scan_camera_unavailable_title">Camera not available</string>
+    <string name="scan_camera_unavailable_body">No working camera was found on this device. Type any box code below.</string>
     <string name="empty_home_boxes">No boxes yet</string>
     <string name="empty_home_subtitle">Create a move or open boxes, labels, plan, and budget from below.</string>
     <string name="empty_boxes_title">No boxes yet</string>
