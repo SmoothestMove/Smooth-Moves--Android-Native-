@@ -5,7 +5,13 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, Firestore, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/v2";
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
-import { generateJoinCode, JOIN_CODE_LENGTH, normaliseCode } from "./codes";
+import {
+  deriveInitialsFromName,
+  generateJoinCode,
+  JOIN_CODE_LENGTH,
+  normaliseCode,
+  normaliseInitials,
+} from "./codes";
 import {
   assertJoinNotThrottled,
   JOIN_CODE_TTL_MS,
@@ -13,7 +19,13 @@ import {
   MAX_OWNED_MOVES,
   recordFailedJoinAttempt,
 } from "./limits";
-import { buildSeed, isValidCalendarDate, PlannerTemplate } from "./seed";
+import {
+  buildSeed,
+  isValidCalendarDate,
+  PaletteColor,
+  PlannerTemplate,
+  VALID_COLORS,
+} from "./seed";
 
 export const FUNCTIONS_REGION = process.env.SMOOTH_MOVES_REGION || "us-central1";
 export const ENFORCE_APP_CHECK = process.env.SMOOTH_MOVES_ENFORCE_APP_CHECK === "true";
@@ -24,6 +36,14 @@ export const CALLABLE_OPTIONS = {
 } as const;
 
 export const INVALID_JOIN_CODE_MESSAGE = "That code is not valid or has expired";
+
+export type JoinCodeType = "MEMBER_ROSTER" | "HELPER";
+
+export interface RosterSlotInput {
+  name: string;
+  initials: string;
+  color: PaletteColor;
+}
 
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -61,33 +81,54 @@ export function assertUuidV4(value: unknown, label = "id"): string {
   return value;
 }
 
+export async function resolveCallerProfile(
+  db: Firestore,
+  uid: string,
+  tokenName?: unknown,
+): Promise<{ displayName: string; initials: string }> {
+  const userSnap = await db.collection("users").doc(uid).get();
+  const userData = userSnap.data();
+  let displayName = "";
+
+  const storedName = userData?.displayName;
+  if (typeof storedName === "string" && storedName.trim().length > 0) {
+    displayName = storedName.trim().slice(0, 60);
+  } else if (typeof tokenName === "string" && tokenName.trim().length > 0) {
+    displayName = tokenName.trim().slice(0, 60);
+  } else {
+    try {
+      const authUser = await getAuth().getUser(uid);
+      if (authUser.displayName && authUser.displayName.trim().length > 0) {
+        displayName = authUser.displayName.trim().slice(0, 60);
+      }
+    } catch {
+      // Fallback to "Me" if Auth profile lookup is unavailable.
+    }
+  }
+  if (!displayName) {
+    displayName = "Me";
+  }
+
+  const storedInitials = normaliseInitials(userData?.initials);
+  const initials = storedInitials ?? deriveInitialsFromName(displayName);
+  return { displayName, initials };
+}
+
 export async function resolveCallerDisplayName(
   db: Firestore,
   uid: string,
   tokenName?: unknown,
 ): Promise<string> {
-  const userSnap = await db.collection("users").doc(uid).get();
-  const storedName = userSnap.data()?.displayName;
-  if (typeof storedName === "string" && storedName.trim().length > 0) {
-    return storedName.trim().slice(0, 60);
-  }
-  if (typeof tokenName === "string" && tokenName.trim().length > 0) {
-    return tokenName.trim().slice(0, 60);
-  }
-  try {
-    const authUser = await getAuth().getUser(uid);
-    if (authUser.displayName && authUser.displayName.trim().length > 0) {
-      return authUser.displayName.trim().slice(0, 60);
-    }
-  } catch {
-    // Fallback to "Me" if Auth profile lookup is unavailable.
-  }
-  return "Me";
+  const profile = await resolveCallerProfile(db, uid, tokenName);
+  return profile.displayName;
 }
 
-async function allocateUniqueJoinCode(db: Firestore): Promise<string> {
-  for (let attempt = 0; attempt < 8; attempt++) {
+async function allocateUniqueJoinCode(db: Firestore, exclude?: Set<string>): Promise<string> {
+  for (let attempt = 0; attempt < 12; attempt++) {
     const candidate = generateJoinCode();
+    if (exclude?.has(candidate)) {
+      continue;
+    }
     const existing = await db.collection("joinCodes").doc(candidate).get();
     if (!existing.exists) {
       return candidate;
@@ -96,18 +137,70 @@ async function allocateUniqueJoinCode(db: Firestore): Promise<string> {
   throw new HttpsError("already-exists", "Could not allocate a unique join code. Please try again.");
 }
 
+function parseRosterInputs(rawRoster: unknown, ownerInitials: string): RosterSlotInput[] {
+  if (rawRoster === undefined || rawRoster === null) {
+    return [];
+  }
+  if (!Array.isArray(rawRoster)) {
+    throw new HttpsError("invalid-argument", "Roster must be an array.");
+  }
+  if (rawRoster.length > MAX_MEMBERS_PER_MOVE - 1) {
+    throw new HttpsError("invalid-argument", "A move can have at most 9 additional roster members.");
+  }
+
+  const seenInitials = new Set<string>([ownerInitials]);
+  const parsed: RosterSlotInput[] = [];
+
+  for (let idx = 0; idx < rawRoster.length; idx++) {
+    const entry = rawRoster[idx] as Record<string, unknown> | null;
+    if (!entry || typeof entry !== "object") {
+      throw new HttpsError("invalid-argument", "Invalid roster member entry.");
+    }
+    if (typeof entry.name !== "string") {
+      throw new HttpsError("invalid-argument", "Each roster member needs a name.");
+    }
+    const trimmedName = entry.name.trim();
+    if (trimmedName.length < 1 || trimmedName.length > 60) {
+      throw new HttpsError("invalid-argument", "Roster member names must be 1 to 60 characters.");
+    }
+    const rawInit = entry.initials !== undefined ? entry.initials : deriveInitialsFromName(trimmedName);
+    const cleanInit = normaliseInitials(rawInit);
+    if (!cleanInit) {
+      throw new HttpsError("invalid-argument", "Roster member initials must be 1 to 3 letters (A-Z).");
+    }
+    if (seenInitials.has(cleanInit)) {
+      throw new HttpsError(
+        "invalid-argument",
+        `Duplicate member initials '${cleanInit}'. Each member must have unique initials.`,
+      );
+    }
+    seenInitials.add(cleanInit);
+
+    const rawColor = typeof entry.color === "string" ? entry.color : VALID_COLORS[(idx + 1) % VALID_COLORS.length];
+    if (!(VALID_COLORS as readonly string[]).includes(rawColor)) {
+      throw new HttpsError("invalid-argument", "Invalid roster member color.");
+    }
+
+    parsed.push({
+      name: trimmedName,
+      initials: cleanInit,
+      color: rawColor as PaletteColor,
+    });
+  }
+
+  return parsed;
+}
+
 export async function detachMemberFromMove(
   db: Firestore,
   moveId: string,
   targetUid: string,
   actorUid: string,
 ): Promise<void> {
-  const linkedPeopleSnap = await db
-    .collection("moves")
-    .doc(moveId)
-    .collection("people")
-    .where("linkedUid", "==", targetUid)
-    .get();
+  const [linkedPeopleSnap, claimedRosterSnap] = await Promise.all([
+    db.collection("moves").doc(moveId).collection("people").where("linkedUid", "==", targetUid).get(),
+    db.collection("moves").doc(moveId).collection("roster").where("claimedByUid", "==", targetUid).get(),
+  ]);
 
   await db.runTransaction(async (tx) => {
     const moveRef = db.collection("moves").doc(moveId);
@@ -116,6 +209,7 @@ export async function detachMemberFromMove(
 
     const [moveSnap, memberSnap] = await Promise.all([tx.get(moveRef), tx.get(memberRef)]);
     const peopleSnaps = await Promise.all(linkedPeopleSnap.docs.map((d) => tx.get(d.ref)));
+    const rosterSnaps = await Promise.all(claimedRosterSnap.docs.map((d) => tx.get(d.ref)));
 
     tx.delete(userMoveRef);
     if (memberSnap.exists) {
@@ -134,6 +228,17 @@ export async function detachMemberFromMove(
       if (pSnap.exists && pSnap.data()?.linkedUid === targetUid) {
         tx.update(pSnap.ref, {
           linkedUid: null,
+          updatedAt: FieldValue.serverTimestamp(),
+          updatedBy: actorUid,
+        });
+      }
+    }
+
+    for (const rSnap of rosterSnaps) {
+      if (rSnap.exists && rSnap.data()?.claimedByUid === targetUid) {
+        tx.update(rSnap.ref, {
+          claimedByUid: null,
+          claimedAt: null,
           updatedAt: FieldValue.serverTimestamp(),
           updatedBy: actorUid,
         });
@@ -202,17 +307,37 @@ export const createMove = onCall(CALLABLE_OPTIONS, async (request) => {
     throw new HttpsError("resource-exhausted", "You can own at most 5 moves.");
   }
 
+  const callerProfile = await resolveCallerProfile(db, uid, request.auth?.token?.name);
+  let ownerInitials = callerProfile.initials;
+  if (payload.creatorInitials !== undefined && payload.creatorInitials !== null) {
+    const explicitInit = normaliseInitials(payload.creatorInitials);
+    if (!explicitInit) {
+      throw new HttpsError("invalid-argument", "Initials must be 1 to 3 uppercase letters (A-Z).");
+    }
+    ownerInitials = explicitInit;
+  }
+
+  const rosterInputs = parseRosterInputs(payload.roster, ownerInitials);
+
   const moveId = crypto.randomUUID().toLowerCase();
-  const joinCode = await allocateUniqueJoinCode(db);
-  const displayName = await resolveCallerDisplayName(db, uid, request.auth?.token?.name);
+  const helperCode = await allocateUniqueJoinCode(db);
+  const memberCode = await allocateUniqueJoinCode(db, new Set([helperCode]));
   const template = loadPlannerTemplate();
 
   const serverNow = FieldValue.serverTimestamp();
   const expiresAt = Timestamp.fromMillis(Date.now() + JOIN_CODE_TTL_MS);
   const seed = buildSeed(template, { createdBy: uid, timestamp: serverNow, moveDate });
 
+  const provenance = {
+    createdAt: serverNow,
+    createdBy: uid,
+    updatedAt: serverNow,
+    updatedBy: uid,
+  };
+
   const batch = db.batch();
   const moveRef = db.collection("moves").doc(moveId);
+  const ownerPersonId = crypto.randomUUID().toLowerCase();
 
   batch.set(moveRef, {
     name: trimmedName,
@@ -223,17 +348,25 @@ export const createMove = onCall(CALLABLE_OPTIONS, async (request) => {
     memberCount: 1,
     templateVersion: seed.templateVersion,
     schemaVersion: 3,
-    createdAt: serverNow,
-    createdBy: uid,
-    updatedAt: serverNow,
-    updatedBy: uid,
+    ...provenance,
+  });
+
+  batch.set(moveRef.collection("people").doc(ownerPersonId), {
+    name: callerProfile.displayName,
+    initials: ownerInitials,
+    color: "ORANGE",
+    roleKind: "MEMBER",
+    linkedUid: uid,
+    archivedAt: null,
+    ...provenance,
   });
 
   batch.set(moveRef.collection("members").doc(uid), {
     role: "OWNER",
-    displayName,
+    displayName: callerProfile.displayName,
+    initials: ownerInitials,
     joinedAt: serverNow,
-    linkedPersonId: null,
+    linkedPersonId: ownerPersonId,
   });
 
   batch.set(db.collection("users").doc(uid).collection("moveRefs").doc(moveId), {
@@ -241,8 +374,43 @@ export const createMove = onCall(CALLABLE_OPTIONS, async (request) => {
     joinedAt: serverNow,
   });
 
-  batch.set(db.collection("joinCodes").doc(joinCode), {
+  for (const slot of rosterInputs) {
+    const rosterId = crypto.randomUUID().toLowerCase();
+    const slotPersonId = crypto.randomUUID().toLowerCase();
+
+    batch.set(moveRef.collection("people").doc(slotPersonId), {
+      name: slot.name,
+      initials: slot.initials,
+      color: slot.color,
+      roleKind: "MEMBER",
+      linkedUid: null,
+      archivedAt: null,
+      ...provenance,
+    });
+
+    batch.set(moveRef.collection("roster").doc(rosterId), {
+      name: slot.name,
+      initials: slot.initials,
+      color: slot.color,
+      personId: slotPersonId,
+      claimedByUid: null,
+      claimedAt: null,
+      ...provenance,
+    });
+  }
+
+  batch.set(db.collection("joinCodes").doc(helperCode), {
     moveId,
+    codeType: "HELPER",
+    createdBy: uid,
+    createdAt: serverNow,
+    expiresAt,
+    revokedAt: null,
+  });
+
+  batch.set(db.collection("joinCodes").doc(memberCode), {
+    moveId,
+    codeType: "MEMBER_ROSTER",
     createdBy: uid,
     createdAt: serverNow,
     expiresAt,
@@ -250,8 +418,12 @@ export const createMove = onCall(CALLABLE_OPTIONS, async (request) => {
   });
 
   batch.set(moveRef.collection("private").doc("join"), {
-    code: joinCode,
+    code: helperCode,
     expiresAt,
+    helperCode,
+    helperCodeExpiresAt: expiresAt,
+    memberCode,
+    memberCodeExpiresAt: expiresAt,
     createdAt: serverNow,
   });
 
@@ -266,19 +438,30 @@ export const createMove = onCall(CALLABLE_OPTIONS, async (request) => {
   }
 
   await batch.commit();
-  logger.info("Move created", { moveId });
-  return { moveId, joinCode };
+  logger.info("Move created", { moveId, rosterCount: rosterInputs.length });
+  return {
+    moveId,
+    joinCode: helperCode,
+    helperCode,
+    memberCode,
+  };
 });
 
-export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
-  const uid = requireAuthUid(request);
-  const payload = (request.data ?? {}) as Record<string, unknown>;
-  const normalised = normaliseCode(payload.code, JOIN_CODE_LENGTH);
+async function resolveValidJoinCodeDoc(
+  db: Firestore,
+  uid: string,
+  rawCode: unknown,
+): Promise<{
+  normalised: string;
+  codeRef: FirebaseFirestore.DocumentReference;
+  moveId: string;
+  codeType: JoinCodeType;
+}> {
+  const normalised = normaliseCode(rawCode, JOIN_CODE_LENGTH);
   if (!normalised) {
     throw new HttpsError("invalid-argument", "Enter a valid 10-character join code.");
   }
 
-  const db = getFirestore();
   const nowMs = Date.now();
   await assertJoinNotThrottled(db, uid, nowMs);
 
@@ -299,8 +482,70 @@ export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
     throw new HttpsError("not-found", INVALID_JOIN_CODE_MESSAGE);
   }
 
-  const moveId = codeData.moveId as string;
-  const displayName = await resolveCallerDisplayName(db, uid, request.auth?.token?.name);
+  const codeType: JoinCodeType =
+    codeData.codeType === "MEMBER_ROSTER" ? "MEMBER_ROSTER" : "HELPER";
+
+  return {
+    normalised,
+    codeRef,
+    moveId: codeData.moveId as string,
+    codeType,
+  };
+}
+
+export const inspectJoinCode = onCall(CALLABLE_OPTIONS, async (request) => {
+  const uid = requireAuthUid(request);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+  const db = getFirestore();
+
+  const { moveId, codeType } = await resolveValidJoinCodeDoc(db, uid, payload.code);
+  const moveRef = db.collection("moves").doc(moveId);
+  const [moveSnap, memberSnap, rosterSnap] = await Promise.all([
+    moveRef.get(),
+    moveRef.collection("members").doc(uid).get(),
+    codeType === "MEMBER_ROSTER" ? moveRef.collection("roster").get() : Promise.resolve(null),
+  ]);
+
+  if (!moveSnap.exists) {
+    throw new HttpsError("not-found", INVALID_JOIN_CODE_MESSAGE);
+  }
+
+  const alreadyJoinedRole = memberSnap.exists ? String(memberSnap.data()?.role ?? "HELPER") : null;
+  const unclaimedRoster =
+    codeType === "MEMBER_ROSTER" && rosterSnap
+      ? rosterSnap.docs
+          .filter((d) => d.data().claimedByUid == null)
+          .map((d) => ({
+            rosterId: d.id,
+            name: String(d.data().name ?? ""),
+            initials: String(d.data().initials ?? ""),
+            color: String(d.data().color ?? "BLUE"),
+          }))
+      : [];
+
+  return {
+    moveId,
+    moveName: String(moveSnap.data()?.name ?? ""),
+    codeType,
+    alreadyJoinedRole,
+    unclaimedRoster,
+  };
+});
+
+export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
+  const uid = requireAuthUid(request);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+  const db = getFirestore();
+
+  const { codeRef, moveId, codeType } = await resolveValidJoinCodeDoc(db, uid, payload.code);
+  const callerProfile = await resolveCallerProfile(db, uid, request.auth?.token?.name);
+
+  let requestedRosterId: string | null = null;
+  if (codeType === "MEMBER_ROSTER" && payload.rosterId !== undefined && payload.rosterId !== null) {
+    requestedRosterId = assertUuidV4(payload.rosterId, "rosterId");
+  }
+
+  let assignedRole = "HELPER";
 
   await db.runTransaction(async (tx) => {
     const moveRef = db.collection("moves").doc(moveId);
@@ -326,25 +571,97 @@ export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
     }
 
     if (memberSnap.exists) {
+      assignedRole = String(memberSnap.data()?.role ?? "HELPER");
       return;
     }
 
     const currentCount = Number(moveSnap.data()?.memberCount ?? 0);
     if (currentCount >= MAX_MEMBERS_PER_MOVE) {
-      throw new HttpsError("failed-precondition", "This move already has 10 members.");
+      throw new HttpsError("failed-precondition", "This move already has 10 participants.");
     }
 
     const serverNow = FieldValue.serverTimestamp();
-    tx.set(memberRef, {
-      role: "MEMBER",
-      displayName,
-      joinedAt: serverNow,
-      linkedPersonId: null,
-    });
-    tx.set(userMoveRef, {
-      role: "MEMBER",
-      joinedAt: serverNow,
-    });
+
+    if (codeType === "MEMBER_ROSTER") {
+      if (!requestedRosterId) {
+        throw new HttpsError(
+          "invalid-argument",
+          "Select which member of the roster you are before joining.",
+        );
+      }
+      const rosterRef = moveRef.collection("roster").doc(requestedRosterId);
+      const rosterSnap = await tx.get(rosterRef);
+      const rosterData = rosterSnap.data();
+      if (!rosterSnap.exists || !rosterData || rosterData.claimedByUid != null) {
+        throw new HttpsError(
+          "failed-precondition",
+          "That roster member has already been claimed or does not exist.",
+        );
+      }
+
+      const linkedPersonId = String(rosterData.personId ?? "");
+      const slotName = String(rosterData.name ?? callerProfile.displayName);
+      const slotInitials = normaliseInitials(rosterData.initials) ?? callerProfile.initials;
+
+      if (linkedPersonId) {
+        const personRef = moveRef.collection("people").doc(linkedPersonId);
+        const personSnap = await tx.get(personRef);
+        if (personSnap.exists) {
+          tx.update(personRef, {
+            linkedUid: uid,
+            updatedAt: serverNow,
+            updatedBy: uid,
+          });
+        }
+      }
+
+      tx.update(rosterRef, {
+        claimedByUid: uid,
+        claimedAt: serverNow,
+        updatedAt: serverNow,
+        updatedBy: uid,
+      });
+
+      tx.set(memberRef, {
+        role: "MEMBER",
+        displayName: slotName,
+        initials: slotInitials,
+        joinedAt: serverNow,
+        linkedPersonId: linkedPersonId || null,
+      });
+      tx.set(userMoveRef, {
+        role: "MEMBER",
+        joinedAt: serverNow,
+      });
+      assignedRole = "MEMBER";
+    } else {
+      const helperPersonId = crypto.randomUUID().toLowerCase();
+      tx.set(moveRef.collection("people").doc(helperPersonId), {
+        name: callerProfile.displayName,
+        initials: callerProfile.initials,
+        color: "TEAL",
+        roleKind: "HELPER",
+        linkedUid: uid,
+        archivedAt: null,
+        createdAt: serverNow,
+        createdBy: uid,
+        updatedAt: serverNow,
+        updatedBy: uid,
+      });
+      tx.set(memberRef, {
+        role: "HELPER",
+        displayName: callerProfile.displayName,
+        initials: callerProfile.initials,
+        joinedAt: serverNow,
+        linkedPersonId: helperPersonId,
+      });
+      tx.set(userMoveRef, {
+        role: "HELPER",
+        joinedAt: serverNow,
+      });
+      assignedRole = "HELPER";
+    }
+
     tx.update(moveRef, {
       memberCount: currentCount + 1,
       updatedAt: serverNow,
@@ -352,14 +669,16 @@ export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
     });
   });
 
-  logger.info("Member joined move", { moveId });
-  return { moveId };
+  logger.info("Participant joined move", { moveId, role: assignedRole });
+  return { moveId, role: assignedRole };
 });
 
 export const rotateJoinCode = onCall(CALLABLE_OPTIONS, async (request) => {
   const uid = requireAuthUid(request);
   const payload = (request.data ?? {}) as Record<string, unknown>;
   const moveId = assertUuidV4(payload.moveId, "moveId");
+  const targetType: JoinCodeType =
+    payload.codeType === "MEMBER_ROSTER" ? "MEMBER_ROSTER" : "HELPER";
 
   const db = getFirestore();
   const newCode = await allocateUniqueJoinCode(db);
@@ -380,7 +699,7 @@ export const rotateJoinCode = onCall(CALLABLE_OPTIONS, async (request) => {
       throw new HttpsError("not-found", "Move not found.");
     }
     if (moveSnap.data()?.ownerUid !== uid || memberSnap.data()?.role !== "OWNER") {
-      throw new HttpsError("permission-denied", "Only the move owner can rotate the join code.");
+      throw new HttpsError("permission-denied", "Only the move owner can rotate join codes.");
     }
 
     const codeSnaps = await Promise.all(existingCodesSnap.docs.map((d) => tx.get(d.ref)));
@@ -388,32 +707,219 @@ export const rotateJoinCode = onCall(CALLABLE_OPTIONS, async (request) => {
     const expiresAt = Timestamp.fromMillis(Date.now() + JOIN_CODE_TTL_MS);
 
     for (const cSnap of codeSnaps) {
-      if (cSnap.exists && cSnap.data()?.revokedAt == null) {
+      if (!cSnap.exists || cSnap.data()?.revokedAt != null) {
+        continue;
+      }
+      const docType: JoinCodeType =
+        cSnap.data()?.codeType === "MEMBER_ROSTER" ? "MEMBER_ROSTER" : "HELPER";
+      if (docType === targetType) {
         tx.update(cSnap.ref, { revokedAt: serverNow });
       }
     }
 
-    const currentPrivateCode = privateJoinSnap.data()?.code;
-    if (typeof currentPrivateCode === "string" && !existingCodesSnap.docs.some((d) => d.id === currentPrivateCode)) {
-      tx.set(db.collection("joinCodes").doc(currentPrivateCode), { revokedAt: serverNow }, { merge: true });
+    const privateData = privateJoinSnap.data() ?? {};
+    const currentTrackedCode =
+      targetType === "MEMBER_ROSTER"
+        ? privateData.memberCode
+        : (privateData.helperCode ?? privateData.code);
+    if (
+      typeof currentTrackedCode === "string" &&
+      !existingCodesSnap.docs.some((d) => d.id === currentTrackedCode)
+    ) {
+      tx.set(
+        db.collection("joinCodes").doc(currentTrackedCode),
+        { revokedAt: serverNow },
+        { merge: true },
+      );
     }
 
     tx.set(db.collection("joinCodes").doc(newCode), {
       moveId,
+      codeType: targetType,
       createdBy: uid,
       createdAt: serverNow,
       expiresAt,
       revokedAt: null,
     });
-    tx.set(privateJoinRef, {
-      code: newCode,
-      expiresAt,
-      createdAt: serverNow,
-    });
+
+    const updatedPrivateFields =
+      targetType === "MEMBER_ROSTER"
+        ? {
+            memberCode: newCode,
+            memberCodeExpiresAt: expiresAt,
+          }
+        : {
+            code: newCode,
+            expiresAt,
+            helperCode: newCode,
+            helperCodeExpiresAt: expiresAt,
+          };
+
+    tx.set(
+      privateJoinRef,
+      {
+        ...updatedPrivateFields,
+        createdAt: privateData.createdAt ?? serverNow,
+      },
+      { merge: true },
+    );
   });
 
-  logger.info("Join code rotated", { moveId });
-  return { joinCode: newCode };
+  logger.info("Join code rotated", { moveId, codeType: targetType });
+  return { joinCode: newCode, codeType: targetType };
+});
+
+export const manageRosterSlot = onCall(CALLABLE_OPTIONS, async (request) => {
+  const uid = requireAuthUid(request);
+  const payload = (request.data ?? {}) as Record<string, unknown>;
+  const moveId = assertUuidV4(payload.moveId, "moveId");
+  const action = payload.action;
+  if (action !== "ADD" && action !== "UPDATE" && action !== "REMOVE") {
+    throw new HttpsError("invalid-argument", "Action must be ADD, UPDATE, or REMOVE.");
+  }
+
+  const db = getFirestore();
+  const moveRef = db.collection("moves").doc(moveId);
+  const [moveSnap, callerSnap, membersSnap, rosterSnap] = await Promise.all([
+    moveRef.get(),
+    moveRef.collection("members").doc(uid).get(),
+    moveRef.collection("members").get(),
+    moveRef.collection("roster").get(),
+  ]);
+
+  if (!moveSnap.exists) {
+    throw new HttpsError("not-found", "Move not found.");
+  }
+  if (moveSnap.data()?.ownerUid !== uid || callerSnap.data()?.role !== "OWNER") {
+    throw new HttpsError("permission-denied", "Only the move owner can manage the Member Roster.");
+  }
+
+  const serverNow = FieldValue.serverTimestamp();
+
+  if (action === "REMOVE") {
+    const rosterId = assertUuidV4(payload.rosterId, "rosterId");
+    const targetDoc = rosterSnap.docs.find((d) => d.id === rosterId);
+    if (!targetDoc) {
+      return {};
+    }
+    if (targetDoc.data().claimedByUid != null) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Claimed roster members must be removed from the Members list.",
+      );
+    }
+    const personId = targetDoc.data().personId;
+    const batch = db.batch();
+    batch.delete(targetDoc.ref);
+    if (typeof personId === "string" && personId.length > 0) {
+      batch.update(moveRef.collection("people").doc(personId), {
+        archivedAt: serverNow,
+        updatedAt: serverNow,
+        updatedBy: uid,
+      });
+    }
+    await batch.commit();
+    return {};
+  }
+
+  if (typeof payload.name !== "string" || payload.name.trim().length < 1 || payload.name.trim().length > 60) {
+    throw new HttpsError("invalid-argument", "Roster member name must be 1 to 60 characters.");
+  }
+  const trimmedName = payload.name.trim();
+  const cleanInitials = normaliseInitials(payload.initials ?? deriveInitialsFromName(trimmedName));
+  if (!cleanInitials) {
+    throw new HttpsError("invalid-argument", "Initials must be 1 to 3 uppercase letters (A-Z).");
+  }
+  const colorRaw = typeof payload.color === "string" ? payload.color : "BLUE";
+  if (!(VALID_COLORS as readonly string[]).includes(colorRaw)) {
+    throw new HttpsError("invalid-argument", "Invalid color key.");
+  }
+
+  const editingRosterId = action === "UPDATE" ? assertUuidV4(payload.rosterId, "rosterId") : null;
+  const targetRosterDoc = editingRosterId ? rosterSnap.docs.find((d) => d.id === editingRosterId) : null;
+  if (action === "UPDATE" && !targetRosterDoc) {
+    throw new HttpsError("not-found", "Roster slot not found.");
+  }
+
+  const claimedUidForSlot = targetRosterDoc?.data().claimedByUid ?? null;
+
+  // Enforce unique initials across all OWNER/MEMBER accounts and other roster slots
+  for (const rDoc of rosterSnap.docs) {
+    if (rDoc.id !== editingRosterId && rDoc.data().initials === cleanInitials) {
+      throw new HttpsError("already-exists", `Initials '${cleanInitials}' are already used on this roster.`);
+    }
+  }
+  for (const mDoc of membersSnap.docs) {
+    const mRole = mDoc.data().role;
+    if ((mRole === "OWNER" || mRole === "MEMBER") && mDoc.id !== claimedUidForSlot) {
+      if (mDoc.data().initials === cleanInitials) {
+        throw new HttpsError("already-exists", `Initials '${cleanInitials}' are already used by another member.`);
+      }
+    }
+  }
+
+  if (action === "ADD") {
+    if (rosterSnap.size >= MAX_MEMBERS_PER_MOVE - 1) {
+      throw new HttpsError("failed-precondition", "Roster limit reached (9 additional members).");
+    }
+    const newRosterId = crypto.randomUUID().toLowerCase();
+    const newPersonId = crypto.randomUUID().toLowerCase();
+    const provenance = {
+      createdAt: serverNow,
+      createdBy: uid,
+      updatedAt: serverNow,
+      updatedBy: uid,
+    };
+    const batch = db.batch();
+    batch.set(moveRef.collection("people").doc(newPersonId), {
+      name: trimmedName,
+      initials: cleanInitials,
+      color: colorRaw,
+      roleKind: "MEMBER",
+      linkedUid: null,
+      archivedAt: null,
+      ...provenance,
+    });
+    batch.set(moveRef.collection("roster").doc(newRosterId), {
+      name: trimmedName,
+      initials: cleanInitials,
+      color: colorRaw,
+      personId: newPersonId,
+      claimedByUid: null,
+      claimedAt: null,
+      ...provenance,
+    });
+    await batch.commit();
+    return { rosterId: newRosterId, personId: newPersonId };
+  }
+
+  // UPDATE
+  const personId = targetRosterDoc!.data().personId;
+  const batch = db.batch();
+  batch.update(targetRosterDoc!.ref, {
+    name: trimmedName,
+    initials: cleanInitials,
+    color: colorRaw,
+    updatedAt: serverNow,
+    updatedBy: uid,
+  });
+  if (typeof personId === "string" && personId.length > 0) {
+    batch.update(moveRef.collection("people").doc(personId), {
+      name: trimmedName,
+      initials: cleanInitials,
+      color: colorRaw,
+      updatedAt: serverNow,
+      updatedBy: uid,
+    });
+  }
+  if (typeof claimedUidForSlot === "string" && claimedUidForSlot.length > 0) {
+    batch.update(moveRef.collection("members").doc(claimedUidForSlot), {
+      displayName: trimmedName,
+      initials: cleanInitials,
+    });
+  }
+  await batch.commit();
+  return { rosterId: editingRosterId, personId };
 });
 
 export const removeMember = onCall(CALLABLE_OPTIONS, async (request) => {
@@ -443,7 +949,7 @@ export const removeMember = onCall(CALLABLE_OPTIONS, async (request) => {
   }
 
   await detachMemberFromMove(db, moveId, targetUid, callerUid);
-  logger.info("Member removed from move", { moveId });
+  logger.info("Participant removed from move", { moveId });
   return {};
 });
 
@@ -473,7 +979,7 @@ export const leaveMove = onCall(CALLABLE_OPTIONS, async (request) => {
   }
 
   await detachMemberFromMove(db, moveId, callerUid, callerUid);
-  logger.info("Member left move", { moveId });
+  logger.info("Participant left move", { moveId });
   return {};
 });
 
@@ -489,7 +995,6 @@ export const deleteMove = onCall(CALLABLE_OPTIONS, async (request) => {
     moveRef.collection("members").doc(callerUid).get(),
   ]);
 
-  // Safe idempotent no-op if the move has already been completely deleted
   if (!moveSnap.exists && !callerMemberSnap.exists) {
     const lingeringRef = db.collection("users").doc(callerUid).collection("moveRefs").doc(moveId);
     const lingeringSnap = await lingeringRef.get();

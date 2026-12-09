@@ -51,10 +51,12 @@ import androidx.navigation.navArgument
 import com.smoothmoves.app.AppContainer
 import com.smoothmoves.app.BuildConfig
 import com.smoothmoves.app.R
+import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.data.repo.WriteFailure
 import com.smoothmoves.app.data.repo.WriteFailureKind
 import com.smoothmoves.app.data.session.AppSession
 import com.smoothmoves.app.data.session.SyncState
+import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.feature.account.AccountRoute
 import com.smoothmoves.app.feature.account.AccountViewModel
 import com.smoothmoves.app.feature.auth.AuthRoute
@@ -100,6 +102,7 @@ fun SmoothMovesAppRoot(
     val session by container.sessionCoordinator.session.collectAsStateWithLifecycle()
     val syncState by container.syncStatusMonitor.syncState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
+    var pendingSignupJoinCode by rememberSaveable { mutableStateOf<String?>(null) }
 
     val devPassCallback: (() -> Unit)? = if (container.devPassGateway.isAvailable) {
         {
@@ -139,6 +142,8 @@ fun SmoothMovesAppRoot(
                     authRepository = container.authRepository,
                     functionsClient = container.functionsClient,
                     networkMonitor = container.networkMonitor,
+                    onSelectMove = container.sessionCoordinator::selectMove,
+                    onPendingJoinCode = { pendingSignupJoinCode = it },
                 ),
             )
             Scaffold(
@@ -171,8 +176,18 @@ fun SmoothMovesAppRoot(
                     networkMonitor = container.networkMonitor,
                     onSelectMove = container.sessionCoordinator::selectMove,
                     onSignOut = container.sessionCoordinator::signOutAndClearCache,
+                    creatorInitialsProvider = {
+                        activeSession.user.initials ?: Codes.deriveInitials(activeSession.user.displayName.orEmpty())
+                    },
                 ),
             )
+            LaunchedEffect(pendingSignupJoinCode) {
+                val pendingCode = pendingSignupJoinCode
+                if (!pendingCode.isNullOrBlank()) {
+                    pendingSignupJoinCode = null
+                    chooseViewModel.applyPendingSignupJoinCode(pendingCode)
+                }
+            }
             Scaffold(
                 modifier = modifier,
                 containerColor = MaterialTheme.colorScheme.background,
@@ -199,10 +214,12 @@ fun SmoothMovesAppRoot(
         is AppSession.InMove -> {
             val moveId = activeSession.activeMoveId
             val currentUid = activeSession.user.uid
+            val activeRole = activeSession.role
             var requestedLabelsMode by rememberSaveable { mutableStateOf(LabelsMode.MAKE_SHEET) }
 
             SmoothMovesNavHost(
                 modifier = modifier,
+                role = activeRole,
                 moveTitle = activeSession.activeMove?.name,
                 syncState = syncState,
                 showSyncChip = true,
@@ -213,7 +230,7 @@ fun SmoothMovesAppRoot(
                 writeFailures = container.writeFailureFeed.writeFailures,
                 homeContent = { navController ->
                     val dashboardVm: DashboardViewModel = viewModel(
-                        key = "dashboard_$moveId",
+                        key = "dashboard_${moveId}_${activeRole.name}",
                         factory = DashboardViewModel.factory(
                             moveId = moveId,
                             currentUid = currentUid,
@@ -225,6 +242,7 @@ fun SmoothMovesAppRoot(
                             spaceRepository = container.spaceRepository,
                             taskRepository = container.taskRepository,
                             budgetRepository = container.budgetRepository,
+                            role = activeRole,
                         ),
                     )
                     DashboardRoute(
@@ -246,7 +264,7 @@ fun SmoothMovesAppRoot(
                 },
                 boxesContent = { navController ->
                     val boxesVm: BoxesViewModel = viewModel(
-                        key = "boxes_$moveId",
+                        key = "boxes_${moveId}_${activeRole.name}",
                         factory = BoxesViewModel.factory(
                             moveId = moveId,
                             currentUid = currentUid,
@@ -254,6 +272,7 @@ fun SmoothMovesAppRoot(
                             personRepository = container.personRepository,
                             spaceRepository = container.spaceRepository,
                             onOpenBox = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
+                            role = activeRole,
                         ),
                     )
                     BoxesRoute(
@@ -280,7 +299,7 @@ fun SmoothMovesAppRoot(
                 },
                 planContent = {
                     val planVm: PlanViewModel = viewModel(
-                        key = "plan_$moveId",
+                        key = "plan_${moveId}_${activeRole.name}",
                         factory = PlanViewModel.factory(
                             moveId = moveId,
                             currentUid = currentUid,
@@ -289,27 +308,31 @@ fun SmoothMovesAppRoot(
                             taskRepository = container.taskRepository,
                             personRepository = container.personRepository,
                             networkMonitor = container.networkMonitor,
+                            role = activeRole,
+                            boxRepository = container.boxRepository,
                         ),
                     )
                     PlanRoute(viewModel = planVm)
                 },
                 budgetContent = {
-                    val budgetVm: BudgetViewModel = viewModel(
-                        key = "budget_$moveId",
-                        factory = BudgetViewModel.factory(
-                            moveId = moveId,
-                            currentUid = currentUid,
-                            clock = container.clock,
-                            moveRepository = container.moveRepository,
-                            budgetRepository = container.budgetRepository,
-                            networkMonitor = container.networkMonitor,
-                        ),
-                    )
-                    BudgetRoute(viewModel = budgetVm)
+                    if (!activeRole.isHelper) {
+                        val budgetVm: BudgetViewModel = viewModel(
+                            key = "budget_$moveId",
+                            factory = BudgetViewModel.factory(
+                                moveId = moveId,
+                                currentUid = currentUid,
+                                clock = container.clock,
+                                moveRepository = container.moveRepository,
+                                budgetRepository = container.budgetRepository,
+                                networkMonitor = container.networkMonitor,
+                            ),
+                        )
+                        BudgetRoute(viewModel = budgetVm)
+                    }
                 },
                 boxDetailContent = { boxId, navController ->
                     val detailVm: BoxDetailViewModel = viewModel(
-                        key = "box_detail_${moveId}_$boxId",
+                        key = "box_detail_${moveId}_${boxId}_${activeRole.name}",
                         factory = BoxDetailViewModel.factory(
                             moveId = moveId,
                             boxId = boxId,
@@ -319,6 +342,7 @@ fun SmoothMovesAppRoot(
                             spaceRepository = container.spaceRepository,
                             memberRepository = container.memberRepository,
                             onBoxDeletedNavigateBack = { navController.navigateUp() },
+                            role = activeRole,
                         ),
                     )
                     BoxDetailRoute(viewModel = detailVm)
@@ -333,6 +357,9 @@ fun SmoothMovesAppRoot(
                             personRepository = container.personRepository,
                             spaceRepository = container.spaceRepository,
                             labelPdfExporter = container.labelPdfExporter,
+                            memberRepository = container.memberRepository,
+                            userInitialsFallback = activeSession.user.initials
+                                ?: Codes.deriveInitials(activeSession.user.displayName.orEmpty()),
                             onBoxQuickCreated = { boxId ->
                                 navController.popBackStack()
                                 navController.navigateSingleTop(AppRoutes.boxDetail(boxId))
@@ -374,6 +401,7 @@ fun SmoothMovesAppRoot(
                             onMoveExited = container.sessionCoordinator::handleMoveLeftOrDeleted,
                             clock = container.clock,
                             taskRepository = container.taskRepository,
+                            boxRepository = container.boxRepository,
                         ),
                     )
                     MoveSettingsRoute(viewModel = settingsVm)
@@ -411,6 +439,7 @@ fun SmoothMovesNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = AppRoutes.HOME,
+    role: MoveRole = MoveRole.MEMBER,
     moveTitle: String? = null,
     syncState: SyncState = SyncState.UpToDate,
     showSyncChip: Boolean = false,
@@ -462,6 +491,7 @@ fun SmoothMovesNavHost(
                 moveTitle = moveTitle,
                 isTopLevel = activeTopLevel != null || currentRoute == AppRoutes.AUTH || currentRoute == AppRoutes.MOVES,
                 showInMoveActions = activeTopLevel != null,
+                showPeopleSpacesAction = !role.isHelper,
                 syncState = syncState,
                 showSyncChip = showSyncChip && activeTopLevel != null,
                 hasMultipleMoves = hasMultipleMoves,
@@ -474,7 +504,15 @@ fun SmoothMovesNavHost(
         },
         bottomBar = {
             if (activeTopLevel != null) {
+                val visibleDestinations = remember(role) {
+                    if (role.isHelper) {
+                        TopLevelDestination.entries.filterNot { it == TopLevelDestination.BUDGET }
+                    } else {
+                        TopLevelDestination.entries
+                    }
+                }
                 SmoothMovesBottomBar(
+                    destinations = visibleDestinations,
                     selectedDestination = activeTopLevel,
                     onSelectDestination = { destination ->
                         navController.navigateToTopLevel(destination)
@@ -702,6 +740,7 @@ private fun SmoothMovesTopBar(
     moveTitle: String?,
     isTopLevel: Boolean,
     showInMoveActions: Boolean,
+    showPeopleSpacesAction: Boolean,
     syncState: SyncState,
     showSyncChip: Boolean,
     hasMultipleMoves: Boolean,
@@ -765,17 +804,19 @@ private fun SmoothMovesTopBar(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onOpenPeopleSpaces,
-                        modifier = Modifier.defaultMinSize(
-                            minWidth = SmoothMovesTargets.floor,
-                            minHeight = SmoothMovesTargets.floor,
-                        ),
-                    ) {
-                        Icon(
-                            painter = painterResource(SmoothMovesIcons.Person),
-                            contentDescription = stringResource(R.string.action_open_people_spaces),
-                        )
+                    if (showPeopleSpacesAction) {
+                        IconButton(
+                            onClick = onOpenPeopleSpaces,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = SmoothMovesTargets.floor,
+                                minHeight = SmoothMovesTargets.floor,
+                            ),
+                        ) {
+                            Icon(
+                                painter = painterResource(SmoothMovesIcons.Person),
+                                contentDescription = stringResource(R.string.action_open_people_spaces),
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onOpenMoveSettings,
@@ -815,6 +856,7 @@ private fun SmoothMovesTopBar(
 
 @Composable
 private fun SmoothMovesBottomBar(
+    destinations: List<TopLevelDestination>,
     selectedDestination: TopLevelDestination,
     onSelectDestination: (TopLevelDestination) -> Unit,
 ) {
@@ -822,7 +864,7 @@ private fun SmoothMovesBottomBar(
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        TopLevelDestination.entries.forEach { destination ->
+        destinations.forEach { destination ->
             val isSelected = destination == selectedDestination
             NavigationBarItem(
                 selected = isSelected,

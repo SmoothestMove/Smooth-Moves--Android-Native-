@@ -12,15 +12,20 @@ import com.smoothmoves.app.core.Ids
 import com.smoothmoves.app.core.Money
 import com.smoothmoves.app.core.MoneyParseError
 import com.smoothmoves.app.core.SystemClock
+import com.smoothmoves.app.data.repo.BoxRepository
 import com.smoothmoves.app.data.repo.MemberRepository
 import com.smoothmoves.app.data.repo.MoveRepository
 import com.smoothmoves.app.data.repo.TaskRepository
 import com.smoothmoves.app.data.session.FunctionsClient
 import com.smoothmoves.app.data.session.NetworkMonitor
+import com.smoothmoves.app.data.session.RosterManageAction
+import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.JoinCodeInfo
+import com.smoothmoves.app.domain.model.JoinCodeType
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRole
+import com.smoothmoves.app.domain.model.RosterMember
 import com.smoothmoves.app.domain.model.Task
 import com.smoothmoves.app.domain.rules.PlannerDates
 import com.smoothmoves.app.domain.rules.TaskDueUpdate
@@ -49,12 +54,18 @@ data class MoveSettingsUiState(
     val move: Move? = null,
     val editedName: String = "",
     val members: List<Member> = emptyList(),
-    val formattedJoinCode: String? = null,
-    val joinCodeExpiresDate: String? = null,
+    val roster: List<RosterMember> = emptyList(),
+    val rosterNameInput: String = "",
+    val rosterInitialsInput: String = "",
+    @param:StringRes val rosterErrorRes: Int? = null,
+    val formattedMemberCode: String? = null,
+    val memberCodeExpiresDate: String? = null,
+    val formattedHelperCode: String? = null,
+    val helperCodeExpiresDate: String? = null,
     val isOnline: Boolean = true,
     val isSubmitting: Boolean = false,
     val hasMultipleMoves: Boolean = false,
-    val showRotateCodeConfirm: Boolean = false,
+    val rotateCodeTargetType: JoinCodeType? = null,
     val memberPendingRemoval: Member? = null,
     val showLeaveConfirm: Boolean = false,
     val showDeleteMoveDialog: Boolean = false,
@@ -70,6 +81,18 @@ data class MoveSettingsUiState(
 ) {
     val isOwner: Boolean
         get() = role == MoveRole.OWNER || move?.ownerUid == currentUid
+
+    val isFullMember: Boolean
+        get() = isOwner || role == MoveRole.MEMBER
+
+    val formattedJoinCode: String?
+        get() = formattedMemberCode
+
+    val joinCodeExpiresDate: String?
+        get() = memberCodeExpiresDate
+
+    val showRotateCodeConfirm: Boolean
+        get() = rotateCodeTargetType != null
 
     val canConfirmDeleteMove: Boolean
         get() {
@@ -91,12 +114,17 @@ class MoveSettingsViewModel(
     private val onMoveExited: suspend (String) -> Unit,
     private val clock: Clock = SystemClock,
     private val taskRepository: TaskRepository? = null,
+    private val boxRepository: BoxRepository? = null,
 ) : ViewModel() {
 
     private data class LocalState(
         val editedName: String? = null,
+        val rosterNameInput: String = "",
+        val rosterInitialsInput: String = "",
+        val rosterInitialsManuallyEdited: Boolean = false,
+        val rosterErrorRes: Int? = null,
         val isSubmitting: Boolean = false,
-        val showRotateCodeConfirm: Boolean = false,
+        val rotateCodeTargetType: JoinCodeType? = null,
         val memberPendingRemoval: Member? = null,
         val showLeaveConfirm: Boolean = false,
         val showDeleteMoveDialog: Boolean = false,
@@ -109,7 +137,8 @@ class MoveSettingsViewModel(
         val nameErrorRes: Int? = null,
         val messageRes: Int? = null,
         val isErrorMessage: Boolean = false,
-        val rotatedJoinCodeOverride: String? = null,
+        val rotatedMemberCodeOverride: String? = null,
+        val rotatedHelperCodeOverride: String? = null,
     )
 
     private val localState = MutableStateFlow(LocalState())
@@ -124,31 +153,48 @@ class MoveSettingsViewModel(
     }
 
     val uiState: StateFlow<MoveSettingsUiState> = combine(
-        moveRepository.observeMove(moveId),
-        memberRepository.observeMembers(moveId),
-        moveRepository.observeJoinCode(moveId),
+        combine(
+            moveRepository.observeMove(moveId),
+            memberRepository.observeMembers(moveId),
+            memberRepository.observeRoster(moveId),
+            moveRepository.observeJoinCode(moveId),
+        ) { move, members, roster, joinInfo ->
+            MoveMembershipSnapshot(move, members, roster, joinInfo)
+        },
         networkMonitor.isOnline,
         localState,
-    ) { move, members, joinInfo, online, local ->
-        val effectiveCode = local.rotatedJoinCodeOverride ?: joinInfo?.code
-        val formattedCode = effectiveCode?.let { Codes.formatJoinCode(it) }
-        val expiryIso = joinInfo?.expiresAt?.atZone(ZoneOffset.UTC)?.toLocalDate()?.toString()
-        val resolvedRole = if (move?.ownerUid == currentUid) MoveRole.OWNER else initialRole
+    ) { snap, online, local ->
+        val effectiveMemberCode = local.rotatedMemberCodeOverride ?: snap.joinInfo?.memberCode
+        val effectiveHelperCode = local.rotatedHelperCodeOverride ?: snap.joinInfo?.helperCode
+        val formattedMemberCode = effectiveMemberCode?.let(Codes::formatJoinCode)
+        val formattedHelperCode = effectiveHelperCode?.let(Codes::formatJoinCode)
+        val memberExpiryIso = snap.joinInfo?.memberCodeExpiresAt?.atZone(ZoneOffset.UTC)?.toLocalDate()?.toString()
+        val helperExpiryIso = snap.joinInfo?.helperCodeExpiresAt?.atZone(ZoneOffset.UTC)?.toLocalDate()?.toString()
+        val resolvedRole = when {
+            snap.move?.ownerUid == currentUid -> MoveRole.OWNER
+            else -> snap.members.firstOrNull { it.uid == currentUid }?.role ?: initialRole
+        }
 
         MoveSettingsUiState(
             moveId = moveId,
             currentUid = currentUid,
             today = clock.today(),
             role = resolvedRole,
-            move = move,
-            editedName = local.editedName ?: move?.name.orEmpty(),
-            members = members,
-            formattedJoinCode = formattedCode,
-            joinCodeExpiresDate = expiryIso,
+            move = snap.move,
+            editedName = local.editedName ?: snap.move?.name.orEmpty(),
+            members = snap.members,
+            roster = snap.roster,
+            rosterNameInput = local.rosterNameInput,
+            rosterInitialsInput = local.rosterInitialsInput,
+            rosterErrorRes = local.rosterErrorRes,
+            formattedMemberCode = formattedMemberCode,
+            memberCodeExpiresDate = memberExpiryIso,
+            formattedHelperCode = formattedHelperCode,
+            helperCodeExpiresDate = helperExpiryIso,
             isOnline = online,
             isSubmitting = local.isSubmitting,
             hasMultipleMoves = hasMultipleMoves,
-            showRotateCodeConfirm = local.showRotateCodeConfirm,
+            rotateCodeTargetType = local.rotateCodeTargetType,
             memberPendingRemoval = local.memberPendingRemoval,
             showLeaveConfirm = local.showLeaveConfirm,
             showDeleteMoveDialog = local.showDeleteMoveDialog,
@@ -174,6 +220,13 @@ class MoveSettingsViewModel(
         ),
     )
 
+    private data class MoveMembershipSnapshot(
+        val move: Move?,
+        val members: List<Member>,
+        val roster: List<RosterMember>,
+        val joinInfo: JoinCodeInfo?,
+    )
+
     fun onNameChange(value: String) {
         localState.update { it.copy(editedName = value, nameErrorRes = null, messageRes = null) }
     }
@@ -190,7 +243,17 @@ class MoveSettingsViewModel(
     }
 
     fun updateMoveDate(newMoveDate: String?) {
+        val previousMoveDate = uiState.value.move?.moveDate
         moveRepository.updateMoveDate(moveId = moveId, moveDate = newMoveDate, actorUid = currentUid)
+        if (previousMoveDate != newMoveDate) {
+            boxRepository?.recordMoveDateChangedActivity(
+                moveId = moveId,
+                activityEntryId = Ids.newId(),
+                previousMoveDate = previousMoveDate,
+                newMoveDate = newMoveDate,
+                actorUid = currentUid,
+            )
+        }
         val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
         val recompute = if (taskRepository != null) {
             PlannerDates.recompute(latestTasks.value, newMoveDate)
@@ -317,24 +380,154 @@ class MoveSettingsViewModel(
         }
     }
 
-    fun requestRotateJoinCode() {
-        localState.update { it.copy(showRotateCodeConfirm = true, messageRes = null) }
+    fun requestRotateJoinCode(codeType: JoinCodeType = JoinCodeType.MEMBER_ROSTER) {
+        localState.update { it.copy(rotateCodeTargetType = codeType, messageRes = null) }
     }
 
     fun dismissRotateJoinCode() {
-        localState.update { it.copy(showRotateCodeConfirm = false) }
+        localState.update { it.copy(rotateCodeTargetType = null) }
     }
 
     fun confirmRotateJoinCode() {
+        val targetType = localState.value.rotateCodeTargetType ?: return
         if (localState.value.isSubmitting) return
-        localState.update { it.copy(isSubmitting = true, showRotateCodeConfirm = false) }
+        localState.update { it.copy(isSubmitting = true, rotateCodeTargetType = null) }
         viewModelScope.launch {
-            when (val res = functionsClient.rotateJoinCode(moveId)) {
+            when (val res = functionsClient.rotateJoinCode(moveId, targetType)) {
                 is AppResult.Success -> {
                     localState.update {
                         it.copy(
                             isSubmitting = false,
-                            rotatedJoinCodeOverride = res.value,
+                            rotatedMemberCodeOverride = if (targetType == JoinCodeType.MEMBER_ROSTER) {
+                                res.value
+                            } else {
+                                it.rotatedMemberCodeOverride
+                            },
+                            rotatedHelperCodeOverride = if (targetType == JoinCodeType.HELPER) {
+                                res.value
+                            } else {
+                                it.rotatedHelperCodeOverride
+                            },
+                            messageRes = R.string.saved_online,
+                            isErrorMessage = false,
+                        )
+                    }
+                }
+                is AppResult.Failure -> {
+                    localState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            messageRes = ChooseMoveViewModel.mapFunctionErrorToRes(res.error),
+                            isErrorMessage = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onRosterNameInputChange(value: String) {
+        localState.update { current ->
+            val capped = value.take(60)
+            val derived = if (current.rosterInitialsManuallyEdited) {
+                current.rosterInitialsInput
+            } else {
+                Codes.deriveInitials(capped)
+            }
+            current.copy(
+                rosterNameInput = capped,
+                rosterInitialsInput = derived,
+                rosterErrorRes = null,
+            )
+        }
+    }
+
+    fun onRosterInitialsInputChange(value: String) {
+        val cleaned = value.uppercase().filter { it in 'A'..'Z' }.take(Codes.MAX_INITIALS_LENGTH)
+        localState.update {
+            it.copy(
+                rosterInitialsInput = cleaned,
+                rosterInitialsManuallyEdited = cleaned.isNotEmpty(),
+                rosterErrorRes = null,
+            )
+        }
+    }
+
+    fun addRosterMemberSlot() {
+        val current = uiState.value
+        if (current.isSubmitting) return
+        val trimmedName = current.rosterNameInput.trim()
+        if (trimmedName.isEmpty()) {
+            localState.update { it.copy(rosterErrorRes = R.string.error_name_required) }
+            return
+        }
+        val cleanInitials = Codes.normaliseInitials(
+            current.rosterInitialsInput.ifBlank { Codes.deriveInitials(trimmedName) },
+        )
+        if (cleanInitials == null) {
+            localState.update { it.copy(rosterErrorRes = R.string.error_initials_letters_only) }
+            return
+        }
+        val takenInitials = buildSet {
+            current.roster.forEach { add(it.initials.uppercase()) }
+            current.members.mapNotNull { it.initials }.forEach { add(it.uppercase()) }
+        }
+        if (cleanInitials in takenInitials) {
+            localState.update { it.copy(rosterErrorRes = R.string.error_duplicate_initials) }
+            return
+        }
+        val nextColor = ColorKey.nextPersonColor(current.roster.map { it.color })
+        localState.update { it.copy(isSubmitting = true, rosterErrorRes = null, messageRes = null) }
+        viewModelScope.launch {
+            when (
+                val res = functionsClient.manageRosterSlot(
+                    moveId = moveId,
+                    action = RosterManageAction.ADD,
+                    name = trimmedName,
+                    initials = cleanInitials,
+                    color = nextColor,
+                )
+            ) {
+                is AppResult.Success -> {
+                    localState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            rosterNameInput = "",
+                            rosterInitialsInput = "",
+                            rosterInitialsManuallyEdited = false,
+                            messageRes = R.string.saved_online,
+                            isErrorMessage = false,
+                        )
+                    }
+                }
+                is AppResult.Failure -> {
+                    localState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            messageRes = ChooseMoveViewModel.mapFunctionErrorToRes(res.error),
+                            isErrorMessage = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun removeRosterMemberSlot(rosterId: String) {
+        if (localState.value.isSubmitting) return
+        localState.update { it.copy(isSubmitting = true, messageRes = null) }
+        viewModelScope.launch {
+            when (
+                val res = functionsClient.manageRosterSlot(
+                    moveId = moveId,
+                    action = RosterManageAction.REMOVE,
+                    rosterId = rosterId,
+                )
+            ) {
+                is AppResult.Success -> {
+                    localState.update {
+                        it.copy(
+                            isSubmitting = false,
                             messageRes = R.string.saved_online,
                             isErrorMessage = false,
                         )
@@ -468,6 +661,7 @@ class MoveSettingsViewModel(
             onMoveExited: suspend (String) -> Unit,
             clock: Clock = SystemClock,
             taskRepository: TaskRepository? = null,
+            boxRepository: BoxRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -484,6 +678,7 @@ class MoveSettingsViewModel(
                     onMoveExited = onMoveExited,
                     clock = clock,
                     taskRepository = taskRepository,
+                    boxRepository = boxRepository,
                 ) as T
             }
         }

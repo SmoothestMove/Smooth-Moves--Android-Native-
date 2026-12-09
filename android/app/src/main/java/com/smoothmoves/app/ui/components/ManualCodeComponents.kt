@@ -36,22 +36,44 @@ object ManualCodeFormatter {
             raw
         }
 
-        val cleaned = buildString {
-            for (ch in strippedPrefix.uppercase(Locale.ROOT)) {
-                when {
-                    ch == ' ' || ch == '-' -> Unit
-                    ch == 'O' -> append('0')
-                    ch == 'I' || ch == 'L' -> append('1')
-                    ch.isLetterOrDigit() -> append(ch)
+        val letters = StringBuilder()
+        val digits = StringBuilder()
+        var inDigits = false
+
+        for (ch in strippedPrefix.uppercase(Locale.ROOT)) {
+            if (ch == ' ') continue
+            if (ch == '-') {
+                if (letters.isNotEmpty()) {
+                    inDigits = true
                 }
-                if (length == Codes.SHORT_CODE_LENGTH) break
+                continue
+            }
+            if (!inDigits) {
+                if (ch in 'A'..'Z' && letters.length < Codes.MAX_INITIALS_LENGTH) {
+                    letters.append(ch)
+                } else if (letters.isNotEmpty() && (ch.isDigit() || ch == 'O' || ch == 'I' || ch == 'L')) {
+                    inDigits = true
+                    digits.append(mapDigitLookalike(ch))
+                }
+            } else if (digits.length < 4) {
+                val mapped = mapDigitLookalike(ch)
+                if (mapped.isDigit()) {
+                    digits.append(mapped)
+                }
             }
         }
-        return if (cleaned.length > 4) {
-            "${cleaned.substring(0, 4)}-${cleaned.substring(4)}"
-        } else {
-            cleaned
+
+        return when {
+            letters.isEmpty() -> ""
+            digits.isNotEmpty() || inDigits -> "$letters-$digits"
+            else -> letters.toString()
         }
+    }
+
+    private fun mapDigitLookalike(ch: Char): Char = when (ch) {
+        'O' -> '0'
+        'I', 'L' -> '1'
+        else -> ch
     }
 }
 
@@ -64,8 +86,11 @@ fun ManualCodeEntrySection(
     modifier: Modifier = Modifier,
 ) {
     val normalised = Codes.normaliseManualBoxInput(codeInput)
-    val hasTypedFullInvalid = codeInput.replace("-", "").length >= Codes.SHORT_CODE_LENGTH && normalised == null
-    val effectiveErrorRes = errorRes ?: if (hasTypedFullInvalid) R.string.error_manual_code_invalid else null
+    val dashIndex = codeInput.indexOf('-')
+    val hasTypedInvalidDigits = dashIndex > 0 &&
+        codeInput.length - dashIndex - 1 >= 2 &&
+        normalised == null
+    val effectiveErrorRes = errorRes ?: if (hasTypedInvalidDigits) R.string.error_manual_code_invalid else null
 
     Column(
         modifier = modifier.fillMaxWidth(),

@@ -37,6 +37,7 @@ data class AuthUser(
     val email: String?,
     val displayName: String?,
     val usesPasswordProvider: Boolean,
+    val initials: String? = null,
 )
 
 sealed interface AuthState {

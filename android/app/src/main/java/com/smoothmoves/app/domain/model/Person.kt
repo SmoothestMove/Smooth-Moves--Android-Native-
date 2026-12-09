@@ -11,9 +11,13 @@ data class Person(
     val linkedUid: String?,
     val archivedAt: Instant?,
     val provenance: Provenance,
+    val roleKind: PersonRoleKind = PersonRoleKind.HELPER,
 ) {
     val isArchived: Boolean
         get() = archivedAt != null
+
+    val isMemberRole: Boolean
+        get() = roleKind == PersonRoleKind.MEMBER
 
     companion object {
         const val MAX_NAME_LENGTH = 60
@@ -24,10 +28,15 @@ data class Person(
                 .split(Regex("\\s+"))
                 .filter { it.isNotEmpty() }
             if (parts.isEmpty()) return ""
-            return parts.take(MAX_INITIALS_LENGTH)
-                .mapNotNull { token -> token.firstOrNull { it.isLetterOrDigit() } }
+            val lettersOnly = parts.take(MAX_INITIALS_LENGTH)
+                .mapNotNull { token -> token.firstOrNull { it in 'A'..'Z' || it in 'a'..'z' } }
                 .joinToString("")
-                .ifEmpty { parts.first().take(1) }
+            return lettersOnly
+                .ifEmpty {
+                    parts.take(MAX_INITIALS_LENGTH)
+                        .mapNotNull { token -> token.firstOrNull { it.isLetterOrDigit() } }
+                        .joinToString("")
+                }
                 .uppercase(Locale.ROOT)
                 .take(MAX_INITIALS_LENGTH)
         }

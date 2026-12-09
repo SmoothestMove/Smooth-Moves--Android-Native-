@@ -9,6 +9,7 @@ import com.smoothmoves.app.domain.model.JoinCodeInfo
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRef
+import com.smoothmoves.app.domain.model.RosterMember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 
@@ -123,5 +124,19 @@ class FirestoreMemberRepository(
                     .orderBy("joinedAt", Query.Direction.ASCENDING)
             },
             mapper = FirestoreMappers::toMember,
+        )
+
+    override fun observeRoster(moveId: String): Flow<List<RosterMember>> =
+        FirestoreListenerHelpers.observeMoveCollection(
+            provider = provider,
+            metadataSink = null, // Helpers are denied roster read; do not trigger global AccessLost
+            appScope = appScope,
+            moveId = moveId,
+            sourceKey = "roster",
+            queryBuilder = { db ->
+                db.collection("moves").document(moveId)
+                    .collection("roster")
+            },
+            mapper = FirestoreMappers::toRosterMember,
         )
 }

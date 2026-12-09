@@ -70,7 +70,7 @@ class StatusProgressAndLabelsTest {
         val latestEntry = ActivityEntry(
             id = "e1",
             boxId = "b1",
-            boxLabel = "Kitchen (K7M2-QD4X)",
+            boxLabel = "Kitchen (JK-01)",
             fromStatus = BoxStatus.PACKED,
             toStatus = BoxStatus.LOADED,
             source = ActivitySource.SCAN,
@@ -245,7 +245,7 @@ class StatusProgressAndLabelsTest {
         spaceId: String? = null,
     ): Box = Box(
         id = id,
-        shortCode = "K7M2QD4X",
+        shortCode = "JK-01",
         name = "Kitchen",
         items = emptyList(),
         notes = "",

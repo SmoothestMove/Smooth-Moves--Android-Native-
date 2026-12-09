@@ -13,6 +13,7 @@ import com.smoothmoves.app.core.Clock
 import com.smoothmoves.app.core.DateMath
 import com.smoothmoves.app.core.Ids
 import com.smoothmoves.app.core.MoveCountdown
+import com.smoothmoves.app.data.repo.BoxRepository
 import com.smoothmoves.app.data.repo.MoveRepository
 import com.smoothmoves.app.data.repo.PersonRepository
 import com.smoothmoves.app.data.repo.PersonUpdates
@@ -22,6 +23,7 @@ import com.smoothmoves.app.data.session.NetworkMonitor
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.DueSource
 import com.smoothmoves.app.domain.model.Move
+import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.domain.model.Person
 import com.smoothmoves.app.domain.rules.PhaseTaskGroup
 import com.smoothmoves.app.domain.rules.PlannerDateBucket
@@ -80,6 +82,7 @@ data class PendingDateRecompute(
 }
 
 data class PlanUiState(
+    val role: MoveRole = MoveRole.MEMBER,
     val move: Move? = null,
     val today: LocalDate = LocalDate.of(2027, 1, 1),
     val countdown: MoveCountdown = MoveCountdown.Unset,
@@ -102,6 +105,9 @@ data class PlanUiState(
     val pendingUndo: PlanUndoAction? = null,
     @param:StringRes val saveFeedbackRes: Int? = null,
 ) {
+    val isHelper: Boolean
+        get() = role.isHelper
+
     val hasActiveFilters: Boolean
         get() = searchQuery.isNotBlank() ||
             statusFilter != PlanStatusFilter.ALL ||
@@ -116,6 +122,8 @@ class PlanViewModel(
     private val taskRepository: TaskRepository,
     private val personRepository: PersonRepository,
     private val networkMonitor: NetworkMonitor,
+    private val role: MoveRole = MoveRole.MEMBER,
+    private val boxRepository: BoxRepository? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -159,8 +167,14 @@ class PlanViewModel(
         val today = clock.today()
         val todayIso = DateMath.formatDate(today)
         val hasMoveDate = !move?.moveDate.isNullOrBlank()
+        val linkedMe = people.firstOrNull { it.linkedUid == currentUid }
+        val roleScopedTasks = if (role.isHelper) {
+            rawTasks.filter { linkedMe != null && it.assignedPersonId == linkedMe.id }
+        } else {
+            rawTasks
+        }
 
-        val displayTasks = rawTasks.map { t ->
+        val displayTasks = roleScopedTasks.map { t ->
             if (!hasMoveDate && t.dueSource == DueSource.TEMPLATE && t.dueDate != null) {
                 t.copy(dueDate = null)
             } else {
@@ -179,12 +193,13 @@ class PlanViewModel(
                 PlanStatusFilter.OPEN -> task.status != DomainTaskStatus.DONE
                 PlanStatusFilter.DONE -> task.status == DomainTaskStatus.DONE
             }
-            val matchesPerson = local.personFilterId == null || task.assignedPersonId == local.personFilterId
+            val matchesPerson = role.isHelper || local.personFilterId == null || task.assignedPersonId == local.personFilterId
             matchesQuery && matchesStatus && matchesPerson
         }
 
         val allPhaseGroups = PlannerViews.groupByPhase(filtered)
-        val hasFilters = local.searchQuery.isNotBlank() ||
+        val hasFilters = role.isHelper ||
+            local.searchQuery.isNotBlank() ||
             local.statusFilter != PlanStatusFilter.ALL ||
             local.personFilterId != null
         val visiblePhaseGroups = if (hasFilters) {
@@ -196,12 +211,13 @@ class PlanViewModel(
         val catchUpPreview = PlannerDates.catchUp(displayTasks, todayIso)
         val parsedMoveDate = DateMath.parseDate(move?.moveDate)
         val daysUntilMove = parsedMoveDate?.let { ChronoUnit.DAYS.between(today, it) }
-        val showCatchUp = hasMoveDate && (
+        val showCatchUp = !role.isHelper && hasMoveDate && (
             catchUpPreview.movedCount >= CATCH_UP_MIN_BULK_OVERDUE ||
                 (catchUpPreview.movedCount >= 1 && daysUntilMove != null && daysUntilMove <= CATCH_UP_CLOSE_DAYS)
             )
 
         PlanUiState(
+            role = role,
             move = move,
             today = today,
             countdown = DateMath.countdown(clock, move?.moveDate),
@@ -216,9 +232,9 @@ class PlanViewModel(
             visibleTasksCount = filtered.size,
             phaseGroups = visiblePhaseGroups,
             dateBuckets = PlannerViews.groupByDateBucket(filtered, clock),
-            catchUpEligibleCount = catchUpPreview.movedCount,
+            catchUpEligibleCount = if (role.isHelper) 0 else catchUpPreview.movedCount,
             showCatchUpBanner = showCatchUp,
-            showCatchUpConfirm = local.showCatchUpConfirm && catchUpPreview.movedCount > 0,
+            showCatchUpConfirm = !role.isHelper && local.showCatchUpConfirm && catchUpPreview.movedCount > 0,
             pendingDateRecompute = local.pendingDateRecompute,
             openFormDraft = local.openFormDraft,
             pendingUndo = local.pendingUndo,
@@ -227,7 +243,7 @@ class PlanViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = PlanUiState(today = clock.today()),
+        initialValue = PlanUiState(role = role, today = clock.today()),
     )
 
     fun setViewMode(mode: PlanViewMode) {
@@ -257,7 +273,18 @@ class PlanViewModel(
     }
 
     fun onMoveDateSelected(newMoveDate: String?) {
+        if (role.isHelper) return
+        val previousMoveDate = uiState.value.move?.moveDate
         moveRepository.updateMoveDate(moveId = moveId, moveDate = newMoveDate, actorUid = currentUid)
+        if (previousMoveDate != newMoveDate) {
+            boxRepository?.recordMoveDateChangedActivity(
+                moveId = moveId,
+                activityEntryId = Ids.newId(),
+                previousMoveDate = previousMoveDate,
+                newMoveDate = newMoveDate,
+                actorUid = currentUid,
+            )
+        }
         val recompute = PlannerDates.recompute(latestTasks.value, newMoveDate)
         val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
         if (recompute.changedCount > 0) {
@@ -361,6 +388,7 @@ class PlanViewModel(
     }
 
     fun openAddTaskForm() {
+        if (role.isHelper) return
         persistDraft(TaskFormDraft.forNewTask())
     }
 
@@ -415,6 +443,22 @@ class PlanViewModel(
 
     fun saveTaskForm() {
         val currentDraft = localState.value.openFormDraft ?: return
+        if (role.isHelper) {
+            val editingId = currentDraft.editingTaskId ?: return
+            taskRepository.updateTask(
+                moveId = moveId,
+                taskId = editingId,
+                updates = TaskFieldUpdates(
+                    status = currentDraft.status,
+                    subtasks = currentDraft.subtasks,
+                ),
+                actorUid = currentUid,
+            )
+            val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
+            savedStateHandle[KEY_FORM_BUNDLE] = null
+            localState.update { it.copy(openFormDraft = null, saveFeedbackRes = feedback) }
+            return
+        }
         val validated = currentDraft.validated()
         if (validated.titleErrorRes != null) {
             persistDraft(validated)
@@ -472,6 +516,7 @@ class PlanViewModel(
     }
 
     fun deleteOpenTask() {
+        if (role.isHelper) return
         val editingId = localState.value.openFormDraft?.editingTaskId ?: return
         val existingTask = latestTasks.value.firstOrNull { it.id == editingId } ?: return
         taskRepository.deleteTask(moveId = moveId, taskId = editingId)
@@ -542,6 +587,8 @@ class PlanViewModel(
             taskRepository: TaskRepository,
             personRepository: PersonRepository,
             networkMonitor: NetworkMonitor,
+            role: MoveRole = MoveRole.MEMBER,
+            boxRepository: BoxRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -553,6 +600,8 @@ class PlanViewModel(
                     taskRepository = taskRepository,
                     personRepository = personRepository,
                     networkMonitor = networkMonitor,
+                    role = role,
+                    boxRepository = boxRepository,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

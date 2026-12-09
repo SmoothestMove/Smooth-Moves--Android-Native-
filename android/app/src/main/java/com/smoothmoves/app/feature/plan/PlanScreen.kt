@@ -62,8 +62,10 @@ import com.smoothmoves.app.ui.components.MoveDatePickerDialog
 import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.PrimaryActionButton
 import com.smoothmoves.app.ui.components.SectionCard
+import com.smoothmoves.app.ui.components.SemanticBanner
 import com.smoothmoves.app.ui.components.UpdateTaskDatesConfirmDialog
 import com.smoothmoves.app.ui.components.personDisplayName
+import com.smoothmoves.app.ui.theme.SmoothMovesIcons
 import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
 import com.smoothmoves.app.ui.theme.SmoothMovesTargets
 import com.smoothmoves.app.ui.theme.SmoothMovesThemeTokens
@@ -189,10 +191,22 @@ fun PlanScreen(
                     verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
                     contentPadding = PaddingValues(vertical = SmoothMovesSpacing.xs),
                 ) {
+                    if (state.isHelper) {
+                        item(key = "helper_banner") {
+                            SemanticBanner(
+                                iconRes = SmoothMovesIcons.Person,
+                                messageRes = R.string.helper_assigned_tasks_banner,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+
                     item(key = "header_move_date") {
                         PlanMoveDateHeaderCard(
                             moveDate = state.move?.moveDate,
                             countdown = state.countdown,
+                            canEditMoveDate = !state.isHelper,
                             onOpenDatePicker = { showMoveDatePicker = true },
                         )
                     }
@@ -220,12 +234,19 @@ fun PlanScreen(
                     when {
                         state.allTasksCount == 0 -> {
                             item(key = "empty_all_tasks") {
-                                EmptyStateSection(
-                                    titleRes = R.string.plan_empty_tasks_title,
-                                    bodyRes = R.string.plan_empty_tasks_body,
-                                    primaryActionRes = R.string.action_add_task,
-                                    onPrimaryAction = onOpenAddTask,
-                                )
+                                if (state.isHelper) {
+                                    EmptyStateSection(
+                                        titleRes = R.string.plan_empty_tasks_title,
+                                        bodyRes = R.string.helper_empty_tasks_subtitle,
+                                    )
+                                } else {
+                                    EmptyStateSection(
+                                        titleRes = R.string.plan_empty_tasks_title,
+                                        bodyRes = R.string.plan_empty_tasks_body,
+                                        primaryActionRes = R.string.action_add_task,
+                                        onPrimaryAction = onOpenAddTask,
+                                    )
+                                }
                             }
                         }
                         state.visibleTasksCount == 0 && state.hasActiveFilters -> {
@@ -363,9 +384,10 @@ fun PlanScreen(
             moveDate = state.move?.moveDate,
             today = state.today,
             people = state.people,
+            isHelperMode = state.isHelper,
             onDraftChange = onFormDraftChange,
             onCreatePersonInline = onCreatePersonInline,
-            onDeleteTask = if (draft.isEditMode) onDeleteOpenTask else null,
+            onDeleteTask = if (draft.isEditMode && !state.isHelper) onDeleteOpenTask else null,
             onDismiss = onDismissTaskForm,
             onSave = onSaveTaskForm,
         )
@@ -376,9 +398,11 @@ fun PlanScreen(
 private fun PlanMoveDateHeaderCard(
     moveDate: String?,
     countdown: MoveCountdown,
+    canEditMoveDate: Boolean,
     onOpenDatePicker: () -> Unit,
 ) {
     if (moveDate.isNullOrBlank()) {
+        if (!canEditMoveDate) return
         SectionCard {
             Text(
                 text = stringResource(R.string.move_date_unset_banner_title),
@@ -425,11 +449,13 @@ private fun PlanMoveDateHeaderCard(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                OutlinedButton(
-                    onClick = onOpenDatePicker,
-                    modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
-                ) {
-                    Text(text = stringResource(R.string.action_change_move_date))
+                if (canEditMoveDate) {
+                    OutlinedButton(
+                        onClick = onOpenDatePicker,
+                        modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
+                    ) {
+                        Text(text = stringResource(R.string.action_change_move_date))
+                    }
                 }
             }
         }
@@ -485,7 +511,7 @@ private fun PlanControlsSection(
     onOpenAddTask: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm)) {
-        if (state.allTasksCount > 0) {
+        if (!state.isHelper && state.allTasksCount > 0) {
             PrimaryActionButton(
                 labelRes = R.string.action_add_task,
                 onClick = onOpenAddTask,
@@ -538,7 +564,11 @@ private fun PlanControlsSection(
             }
         }
 
-        val visiblePeople = state.people.filter { !it.isArchived || it.id == state.personFilterId }
+        val visiblePeople = if (state.isHelper) {
+            emptyList()
+        } else {
+            state.people.filter { !it.isArchived || it.id == state.personFilterId }
+        }
         if (visiblePeople.isNotEmpty()) {
             Row(
                 modifier = Modifier

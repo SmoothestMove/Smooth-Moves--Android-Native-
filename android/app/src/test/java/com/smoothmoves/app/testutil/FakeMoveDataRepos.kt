@@ -14,6 +14,7 @@ import com.smoothmoves.app.data.repo.SpaceUpdates
 import com.smoothmoves.app.data.repo.TaskFieldUpdates
 import com.smoothmoves.app.data.repo.TaskRepository
 import com.smoothmoves.app.domain.model.ActivityEntry
+import com.smoothmoves.app.domain.model.ActivityKind
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.model.Category
@@ -21,9 +22,11 @@ import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.DueSource
 import com.smoothmoves.app.domain.model.Expense
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import com.smoothmoves.app.domain.model.PhaseId
 import com.smoothmoves.app.domain.model.Provenance
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import com.smoothmoves.app.domain.model.Subtask
 import com.smoothmoves.app.domain.model.Task
@@ -59,6 +62,7 @@ class FakePersonRepository(
         color: ColorKey,
         linkedUid: String?,
         actorUid: String,
+        roleKind: PersonRoleKind,
     ) {
         val created = Person(
             id = personId,
@@ -68,6 +72,7 @@ class FakePersonRepository(
             linkedUid = linkedUid,
             archivedAt = null,
             provenance = fakeProvenance.copy(createdBy = actorUid, updatedBy = actorUid),
+            roleKind = roleKind,
         )
         peopleFlow.update { list -> list.filterNot { it.id == personId } + created }
     }
@@ -87,6 +92,7 @@ class FakePersonRepository(
                         name = updates.name ?: p.name,
                         initials = updates.initials ?: p.initials,
                         color = updates.color ?: p.color,
+                        roleKind = updates.roleKind ?: p.roleKind,
                         linkedUid = if (updates.updateLinkedUid) updates.linkedUid else p.linkedUid,
                     )
                 }
@@ -125,6 +131,7 @@ class FakeSpaceRepository(
         kind: SpaceKind,
         color: ColorKey,
         actorUid: String,
+        icon: String,
     ) {
         val created = Space(
             id = spaceId,
@@ -133,6 +140,7 @@ class FakeSpaceRepository(
             color = color,
             archivedAt = null,
             provenance = fakeProvenance.copy(createdBy = actorUid, updatedBy = actorUid),
+            icon = icon,
         )
         spacesFlow.update { list -> list.filterNot { it.id == spaceId } + created }
     }
@@ -152,6 +160,7 @@ class FakeSpaceRepository(
                         name = updates.name ?: s.name,
                         kind = updates.kind ?: s.kind,
                         color = updates.color ?: s.color,
+                        icon = updates.icon ?: s.icon,
                     )
                 }
             }
@@ -338,6 +347,30 @@ class FakeBoxRepository(
         val ids = boxes.map { it.id }.toSet()
         boxesFlow.update { list -> list.filterNot { it.id in ids } + boxes }
     }
+
+    override fun recordMoveDateChangedActivity(
+        moveId: String,
+        activityEntryId: String,
+        previousMoveDate: String?,
+        newMoveDate: String?,
+        actorUid: String,
+    ) {
+        val entry = ActivityEntry(
+            id = activityEntryId,
+            boxId = "",
+            boxLabel = "",
+            fromStatus = null,
+            toStatus = BoxStatus.UNKNOWN,
+            source = ActivitySource.TAP,
+            at = Instant.now(),
+            by = actorUid,
+            provenance = fakeProvenance.copy(createdBy = actorUid, updatedBy = actorUid),
+            kind = ActivityKind.MOVE_DATE_CHANGED,
+            previousMoveDate = previousMoveDate,
+            newMoveDate = newMoveDate,
+        )
+        activityFlow.update { listOf(entry) + it }
+    }
 }
 
 class FakeTaskRepository(
@@ -438,10 +471,20 @@ class FakeBudgetRepository(
 ) : BudgetRepository {
     val categoriesFlow = MutableStateFlow(initialCategories)
     val expensesFlow = MutableStateFlow(initialExpenses)
+    var observeCategoriesCount: Int = 0
+        private set
+    var observeExpensesCount: Int = 0
+        private set
 
-    override fun observeCategories(moveId: String): Flow<List<Category>> = categoriesFlow
+    override fun observeCategories(moveId: String): Flow<List<Category>> {
+        observeCategoriesCount++
+        return categoriesFlow
+    }
 
-    override fun observeExpenses(moveId: String): Flow<List<Expense>> = expensesFlow
+    override fun observeExpenses(moveId: String): Flow<List<Expense>> {
+        observeExpensesCount++
+        return expensesFlow
+    }
 
     override fun createCategory(
         moveId: String,

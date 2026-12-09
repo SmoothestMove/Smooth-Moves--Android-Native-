@@ -9,10 +9,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.smoothmoves.app.R
 import com.smoothmoves.app.core.AppResult
+import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.data.session.AuthError
 import com.smoothmoves.app.data.session.AuthRepository
+import com.smoothmoves.app.data.session.FunctionError
 import com.smoothmoves.app.data.session.FunctionsClient
 import com.smoothmoves.app.data.session.NetworkMonitor
+import com.smoothmoves.app.domain.model.JoinCodeType
+import com.smoothmoves.app.feature.moves.ChooseMoveViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,11 +40,16 @@ enum class PasswordStrength {
 data class AuthUiState(
     val mode: AuthMode = AuthMode.SIGN_IN,
     val displayName: String = "",
+    val initials: String = "",
+    val optionalMoveCode: String = "",
     val email: String = "",
     val password: String = "",
+    val isPasswordVisible: Boolean = false,
     val isOnline: Boolean = true,
     val isSubmitting: Boolean = false,
     @param:StringRes val nameErrorRes: Int? = null,
+    @param:StringRes val initialsErrorRes: Int? = null,
+    @param:StringRes val optionalMoveCodeErrorRes: Int? = null,
     @param:StringRes val emailErrorRes: Int? = null,
     @param:StringRes val passwordErrorRes: Int? = null,
     @param:StringRes val bannerMessageRes: Int? = null,
@@ -55,16 +64,24 @@ class AuthViewModel(
     private val authRepository: AuthRepository,
     private val functionsClient: FunctionsClient,
     networkMonitor: NetworkMonitor,
+    private val onSelectMove: (suspend (String) -> Unit)? = null,
+    private val onPendingJoinCode: ((String) -> Unit)? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private data class FormDraft(
         val mode: AuthMode,
         val displayName: String,
+        val initials: String,
+        val initialsManuallyEdited: Boolean,
+        val optionalMoveCode: String,
         val email: String,
         val password: String = "",
+        val isPasswordVisible: Boolean = false,
         val isSubmitting: Boolean = false,
         val nameErrorRes: Int? = null,
+        val initialsErrorRes: Int? = null,
+        val optionalMoveCodeErrorRes: Int? = null,
         val emailErrorRes: Int? = null,
         val passwordErrorRes: Int? = null,
         val bannerMessageRes: Int? = null,
@@ -77,6 +94,9 @@ class AuthViewModel(
             mode = savedStateHandle.get<String>(KEY_MODE)?.let { runCatching { AuthMode.valueOf(it) }.getOrNull() }
                 ?: AuthMode.SIGN_IN,
             displayName = savedStateHandle[KEY_NAME] ?: "",
+            initials = savedStateHandle[KEY_INITIALS] ?: "",
+            initialsManuallyEdited = savedStateHandle[KEY_INITIALS_MANUAL] ?: false,
+            optionalMoveCode = savedStateHandle[KEY_MOVE_CODE] ?: "",
             email = savedStateHandle[KEY_EMAIL] ?: "",
         ),
     )
@@ -88,11 +108,16 @@ class AuthViewModel(
         AuthUiState(
             mode = form.mode,
             displayName = form.displayName,
+            initials = form.initials,
+            optionalMoveCode = form.optionalMoveCode,
             email = form.email,
             password = form.password,
+            isPasswordVisible = form.isPasswordVisible,
             isOnline = online,
             isSubmitting = form.isSubmitting,
             nameErrorRes = form.nameErrorRes,
+            initialsErrorRes = form.initialsErrorRes,
+            optionalMoveCodeErrorRes = form.optionalMoveCodeErrorRes,
             emailErrorRes = form.emailErrorRes,
             passwordErrorRes = form.passwordErrorRes,
             bannerMessageRes = form.bannerMessageRes,
@@ -105,6 +130,8 @@ class AuthViewModel(
         initialValue = AuthUiState(
             mode = draft.value.mode,
             displayName = draft.value.displayName,
+            initials = draft.value.initials,
+            optionalMoveCode = draft.value.optionalMoveCode,
             email = draft.value.email,
             isOnline = networkMonitor.isOnline.value,
         ),
@@ -116,6 +143,8 @@ class AuthViewModel(
             it.copy(
                 mode = mode,
                 nameErrorRes = null,
+                initialsErrorRes = null,
+                optionalMoveCodeErrorRes = null,
                 emailErrorRes = null,
                 passwordErrorRes = null,
                 bannerMessageRes = null,
@@ -126,7 +155,46 @@ class AuthViewModel(
 
     fun onDisplayNameChange(value: String) {
         savedStateHandle[KEY_NAME] = value
-        draft.update { it.copy(displayName = value, nameErrorRes = null, bannerMessageRes = null) }
+        draft.update { current ->
+            val updatedInitials = if (current.initialsManuallyEdited) {
+                current.initials
+            } else {
+                Codes.deriveInitials(value).also { savedStateHandle[KEY_INITIALS] = it }
+            }
+            current.copy(
+                displayName = value,
+                initials = updatedInitials,
+                nameErrorRes = null,
+                initialsErrorRes = null,
+                bannerMessageRes = null,
+            )
+        }
+    }
+
+    fun onInitialsChange(value: String) {
+        val cleaned = value.uppercase().filter { it in 'A'..'Z' }.take(Codes.MAX_INITIALS_LENGTH)
+        savedStateHandle[KEY_INITIALS] = cleaned
+        savedStateHandle[KEY_INITIALS_MANUAL] = cleaned.isNotEmpty()
+        draft.update {
+            it.copy(
+                initials = cleaned,
+                initialsManuallyEdited = cleaned.isNotEmpty(),
+                initialsErrorRes = null,
+                bannerMessageRes = null,
+            )
+        }
+    }
+
+    fun onOptionalMoveCodeChange(raw: String) {
+        val formatted = ChooseMoveViewModel.formatLiveJoinInput(raw)
+        savedStateHandle[KEY_MOVE_CODE] = formatted
+        draft.update {
+            it.copy(
+                optionalMoveCode = formatted,
+                optionalMoveCodeErrorRes = null,
+                bannerMessageRes = null,
+            )
+        }
     }
 
     fun onEmailChange(value: String) {
@@ -136,6 +204,10 @@ class AuthViewModel(
 
     fun onPasswordChange(value: String) {
         draft.update { it.copy(password = value, passwordErrorRes = null, bannerMessageRes = null) }
+    }
+
+    fun togglePasswordVisibility() {
+        draft.update { it.copy(isPasswordVisible = !it.isPasswordVisible) }
     }
 
     fun openForgotPasswordDialog() {
@@ -152,18 +224,40 @@ class AuthViewModel(
 
         val trimmedName = current.displayName.trim()
         val trimmedEmail = current.email.trim()
+        val cleanInitials = Codes.normaliseInitials(
+            current.initials.ifBlank { Codes.deriveInitials(trimmedName) },
+        )
+        val rawMoveCode = current.optionalMoveCode.trim()
+        val normalisedMoveCode = if (rawMoveCode.isEmpty()) {
+            null
+        } else {
+            Codes.normalise(rawMoveCode, Codes.JOIN_CODE_LENGTH)
+        }
+
         val nameErr = if (current.mode == AuthMode.CREATE_ACCOUNT && trimmedName.length !in 1..MAX_NAME_LENGTH) {
             R.string.error_name_required
+        } else {
+            null
+        }
+        val initialsErr = if (current.mode == AuthMode.CREATE_ACCOUNT && cleanInitials == null) {
+            R.string.error_initials_letters_only
+        } else {
+            null
+        }
+        val moveCodeErr = if (current.mode == AuthMode.CREATE_ACCOUNT && rawMoveCode.isNotEmpty() && normalisedMoveCode == null) {
+            R.string.error_join_code_format
         } else {
             null
         }
         val emailErr = if (!isValidEmail(trimmedEmail)) R.string.error_email_invalid else null
         val passErr = if (current.password.length < MIN_PASSWORD_LENGTH) R.string.error_password_too_short else null
 
-        if (nameErr != null || emailErr != null || passErr != null) {
+        if (nameErr != null || initialsErr != null || moveCodeErr != null || emailErr != null || passErr != null) {
             draft.update {
                 it.copy(
                     nameErrorRes = nameErr,
+                    initialsErrorRes = initialsErr,
+                    optionalMoveCodeErrorRes = moveCodeErr,
                     emailErrorRes = emailErr,
                     passwordErrorRes = passErr,
                 )
@@ -182,14 +276,25 @@ class AuthViewModel(
                         password = current.password,
                     )
                     if (created is AppResult.Success) {
-                        functionsClient.updateDisplayName(trimmedName)
+                        functionsClient.updateDisplayName(trimmedName, cleanInitials)
+                        if (normalisedMoveCode != null) {
+                            handlePostSignupJoinCode(normalisedMoveCode, cleanInitials)
+                        }
                     }
                     created
                 }
             }
             when (result) {
                 is AppResult.Success -> {
-                    draft.update { it.copy(isSubmitting = false, password = "", bannerMessageRes = null) }
+                    savedStateHandle[KEY_MOVE_CODE] = ""
+                    draft.update {
+                        it.copy(
+                            isSubmitting = false,
+                            password = "",
+                            optionalMoveCode = "",
+                            bannerMessageRes = null,
+                        )
+                    }
                 }
                 is AppResult.Failure -> {
                     draft.update {
@@ -199,6 +304,51 @@ class AuthViewModel(
                             isBannerNeutralInfo = false,
                         )
                     }
+                }
+            }
+        }
+    }
+
+    private suspend fun handlePostSignupJoinCode(
+        normalisedMoveCode: String,
+        cleanInitials: String?,
+    ) {
+        when (val inspected = functionsClient.inspectJoinCode(normalisedMoveCode)) {
+            is AppResult.Success -> {
+                val info = inspected.value
+                if (info.alreadyJoinedRole != null) {
+                    onSelectMove?.invoke(info.moveId)
+                    return
+                }
+                when (info.codeType) {
+                    JoinCodeType.HELPER -> {
+                        val joined = functionsClient.joinMove(normalisedMoveCode)
+                        if (joined is AppResult.Success) {
+                            onSelectMove?.invoke(joined.value)
+                        } else {
+                            onPendingJoinCode?.invoke(normalisedMoveCode)
+                        }
+                    }
+                    JoinCodeType.MEMBER_ROSTER -> {
+                        val matchingSlot = info.unclaimedRoster.firstOrNull {
+                            it.initials.equals(cleanInitials, ignoreCase = true)
+                        }
+                        if (matchingSlot != null) {
+                            val joined = functionsClient.joinMove(normalisedMoveCode, matchingSlot.rosterId)
+                            if (joined is AppResult.Success) {
+                                onSelectMove?.invoke(joined.value)
+                                return
+                            }
+                        }
+                        onPendingJoinCode?.invoke(normalisedMoveCode)
+                    }
+                }
+            }
+            is AppResult.Failure -> {
+                if (inspected.error != FunctionError.INVALID_OR_EXPIRED_CODE) {
+                    onPendingJoinCode?.invoke(normalisedMoveCode)
+                } else {
+                    onPendingJoinCode?.invoke(normalisedMoveCode)
                 }
             }
         }
@@ -272,6 +422,9 @@ class AuthViewModel(
     companion object {
         private const val KEY_MODE = "auth_mode"
         private const val KEY_NAME = "auth_name"
+        private const val KEY_INITIALS = "auth_initials"
+        private const val KEY_INITIALS_MANUAL = "auth_initials_manual"
+        private const val KEY_MOVE_CODE = "auth_move_code"
         private const val KEY_EMAIL = "auth_email"
         private const val MAX_NAME_LENGTH = 60
         private const val MIN_PASSWORD_LENGTH = 8
@@ -297,6 +450,8 @@ class AuthViewModel(
             authRepository: AuthRepository,
             functionsClient: FunctionsClient,
             networkMonitor: NetworkMonitor,
+            onSelectMove: (suspend (String) -> Unit)? = null,
+            onPendingJoinCode: ((String) -> Unit)? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -304,6 +459,8 @@ class AuthViewModel(
                     authRepository = authRepository,
                     functionsClient = functionsClient,
                     networkMonitor = networkMonitor,
+                    onSelectMove = onSelectMove,
+                    onPendingJoinCode = onPendingJoinCode,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

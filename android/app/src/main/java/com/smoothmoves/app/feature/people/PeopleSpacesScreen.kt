@@ -209,6 +209,7 @@ fun PeopleSpacesScreen(
         SpaceEditorFormDialog(
             draft = draft,
             hasDuplicateNameWarning = state.hasDuplicateSpaceNameWarning,
+            takenSpaceIcons = state.takenSpaceIcons,
             onDraftChange = onUpdateSpaceDraft,
             onDismiss = onDismissSpaceForm,
             onSave = onSaveSpaceForm,
@@ -275,21 +276,52 @@ private fun PeopleListContent(
             )
         }
     } else {
+        val memberRows = remember(rows) { rows.filter { it.person.isMemberRole } }
+        val helperRows = remember(rows) { rows.filterNot { it.person.isMemberRole } }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
             contentPadding = PaddingValues(vertical = SmoothMovesSpacing.xs),
         ) {
-            items(
-                items = rows,
-                key = { it.person.id },
-            ) { item ->
-                PersonRowCard(
-                    item = item,
-                    onEdit = { onEdit(item.person) },
-                    onArchive = { onArchive(item.person) },
-                    onRestore = { onRestore(item.person.id) },
-                )
+            if (memberRows.isNotEmpty()) {
+                item(key = "section_members") {
+                    Text(
+                        text = stringResource(R.string.people_section_members),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                items(
+                    items = memberRows,
+                    key = { it.person.id },
+                ) { item ->
+                    PersonRowCard(
+                        item = item,
+                        onEdit = { onEdit(item.person) },
+                        onArchive = { onArchive(item.person) },
+                        onRestore = { onRestore(item.person.id) },
+                    )
+                }
+            }
+            if (helperRows.isNotEmpty()) {
+                item(key = "section_helpers") {
+                    Text(
+                        text = stringResource(R.string.people_section_helpers),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(
+                    items = helperRows,
+                    key = { it.person.id },
+                ) { item ->
+                    PersonRowCard(
+                        item = item,
+                        onEdit = { onEdit(item.person) },
+                        onArchive = { onArchive(item.person) },
+                        onRestore = { onRestore(item.person.id) },
+                    )
+                }
             }
         }
     }
@@ -454,7 +486,7 @@ private fun SpaceRowCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SpaceColorBadge(
-                    iconRes = SmoothMovesIcons.Room,
+                    iconRes = SmoothMovesIcons.forSpaceIcon(item.space.icon),
                     colorKey = item.space.color,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs)) {

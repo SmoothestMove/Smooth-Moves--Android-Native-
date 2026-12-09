@@ -26,7 +26,7 @@ Use this document to record bugs, UI/UX feedback, and polish ideas while testing
 Mark `[x]` as you review each area and note any quick observations.
 
 - [ ] **Sign-In / Create Account** — no Google logo for the oAuth signin or unhide password field option, the initial creator of the account should also have to include their unique set of initials to create their UID
-- [ ] **Choose Move / Join Move** —sign out button does not
+- [ ] **Choose Move / Join Move** —
 - [ ] **Home (Dashboard)** — The recent activity needs to be more concise, listing too many events creates unnecessary scrolling. Listing the last 5 items should be sufficient (with an exception for critical events like a move date change or an overdue task). Which should be clearly marked and very obvious.
 - [ ] **Boxes & Box Detail** —
 - [ ] **QR Scan** —
@@ -70,7 +70,7 @@ Copy and fill out a block below for each issue or suggestion.
   2.
 - **Expected:** Members are the primary account holders and are all on equal footing. They can co-manage the move and have the ability to add, and edit, boxes, tasks, and budget items. Helpers can only view information pertaining to tasks they have been assigned to (such as scanning labels and confirming status).
 - **Actual:** Helpers have full control over adding and editing boxes, tasks, and budget items and members are not created.
-- **Notes / Screenshot:** When the initial account is created, the creator should be given the option to create a roster of Members. The roster
+- **Notes / Screenshot:** When the initial account is created, the creator should be given the option to create a roster of Members. The roster is then given a unique move code that, when used at sign up, allows them to login and choose which member of the roster they are. This code is independent of the helpers join code.
 
 ---
 

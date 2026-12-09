@@ -4,20 +4,23 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   CROCKFORD_ALPHABET,
+  deriveInitialsFromName,
   formatJoinCode,
   formatQrPayload,
+  formatSequentialBoxCode,
   formatShortCode,
   generateJoinCode,
-  generateShortCode,
   JOIN_CODE_LENGTH,
+  normaliseBoxCode,
   normaliseCode,
+  normaliseInitials,
   parseQrPayload,
-  SHORT_CODE_LENGTH,
 } from "../src/codes";
 
 interface VectorsFile {
   alphabet: string;
   normalise: Array<{ input: string; length: number; expected: string | null }>;
+  boxCodeNormalise: Array<{ input: string; expected: string | null }>;
   qrPayload: {
     format: Array<{ code: string; expected: string }>;
     parse: Array<{ input: string; expected: string | null }>;
@@ -41,7 +44,7 @@ function loadVectors(): VectorsFile {
 describe("Codes and QR payloads (codes.ts)", () => {
   const vectors = loadVectors();
 
-  it("F-CODE-01: normaliseCode, QR helpers, and generators pass test/vectors.json and alphabet invariants", () => {
+  it("F-CODE-01: normaliseCode, normaliseBoxCode, QR helpers, and generators pass test/vectors.json and alphabet invariants", () => {
     assert.equal(CROCKFORD_ALPHABET, vectors.alphabet);
 
     for (const testCase of vectors.normalise) {
@@ -50,6 +53,15 @@ describe("Codes and QR payloads (codes.ts)", () => {
         actual,
         testCase.expected,
         `normaliseCode(${JSON.stringify(testCase.input)}, ${testCase.length})`,
+      );
+    }
+
+    for (const boxCase of vectors.boxCodeNormalise) {
+      const actual = normaliseBoxCode(boxCase.input);
+      assert.equal(
+        actual,
+        boxCase.expected,
+        `normaliseBoxCode(${JSON.stringify(boxCase.input)})`,
       );
     }
 
@@ -63,6 +75,10 @@ describe("Codes and QR payloads (codes.ts)", () => {
         `parseQrPayload(${JSON.stringify(parseCase.input)})`,
       );
     }
+
+    assert.equal(normaliseInitials(" jk "), "JK");
+    assert.equal(normaliseInitials("ABCD"), null);
+    assert.equal(deriveInitialsFromName("Justin Ketcham"), "JK");
 
     const alphabetChars = new Set(CROCKFORD_ALPHABET.split(""));
     const generatedJoinCodes = new Set<string>();
@@ -79,17 +95,13 @@ describe("Codes and QR payloads (codes.ts)", () => {
       assert.equal(normaliseCode(formattedJoin, JOIN_CODE_LENGTH), joinCode);
       generatedJoinCodes.add(joinCode);
 
-      const shortCode = generateShortCode();
-      assert.equal(shortCode.length, SHORT_CODE_LENGTH);
-      for (const ch of shortCode) {
-        assert.ok(alphabetChars.has(ch), `Unexpected char ${ch} in shortCode`);
-      }
-      const formattedShort = formatShortCode(shortCode);
-      assert.equal(normaliseCode(formattedShort, SHORT_CODE_LENGTH), shortCode);
+      const seqCode = formatSequentialBoxCode("JK", i + 1);
+      assert.equal(formatShortCode(seqCode), seqCode);
+      assert.equal(normaliseBoxCode(seqCode), seqCode);
 
-      const qr = formatQrPayload(shortCode);
+      const qr = formatQrPayload(seqCode);
       assert.match(qr, qrRegex);
-      assert.equal(parseQrPayload(qr), shortCode);
+      assert.equal(parseQrPayload(qr), seqCode);
     }
 
     assert.equal(generatedJoinCodes.size, 1000);

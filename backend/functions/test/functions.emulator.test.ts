@@ -170,8 +170,10 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
     const moveId = crypto.randomUUID().toLowerCase();
     const calls: Array<[string, Record<string, unknown>]> = [
       ["createMove", { name: "My Move" }],
+      ["inspectJoinCode", { code: "AB12CD34XZ" }],
       ["joinMove", { code: "AB12CD34XZ" }],
       ["rotateJoinCode", { moveId }],
+      ["manageRosterSlot", { moveId, action: "ADD", name: "Sam", initials: "SM" }],
       ["removeMember", { moveId, uid: "someone" }],
       ["leaveMove", { moveId }],
       ["deleteMove", { moveId }],
@@ -298,18 +300,47 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
     }
   });
 
-  it("F-JOIN-01 & F-JOIN-02: valid code makes caller MEMBER and increments memberCount; joining twice is idempotent", async () => {
+  it("F-JOIN-01 & F-JOIN-02: memberCode claims roster slot as MEMBER; helperCode joins as HELPER; joining twice is idempotent", async () => {
     const alice = await createAuthUser("Alice");
     const bob = await createAuthUser("Bob");
+    const helper = await createAuthUser("Helpful Dan");
 
-    const { moveId, joinCode } = await callFunction<{ moveId: string; joinCode: string }>(
+    const { moveId, memberCode, helperCode } = await callFunction<{
+      moveId: string;
+      joinCode: string;
+      memberCode: string;
+      helperCode: string;
+    }>(
       "createMove",
-      { name: "Shared Move" },
+      {
+        name: "Shared Move",
+        creatorInitials: "AL",
+        roster: [{ name: "Bob CoOwner", initials: "BC", color: "BLUE" }],
+      },
       alice.idToken,
     );
 
-    const firstJoin = await callFunction<{ moveId: string }>("joinMove", { code: joinCode }, bob.idToken);
+    assert.notEqual(memberCode, helperCode);
+
+    // Inspect member code -> returns unclaimed roster slot for Bob
+    const inspected = await callFunction<{
+      moveId: string;
+      codeType: string;
+      unclaimedRoster: Array<{ rosterId: string; name: string; initials: string }>;
+    }>("inspectJoinCode", { code: memberCode }, bob.idToken);
+    assert.equal(inspected.moveId, moveId);
+    assert.equal(inspected.codeType, "MEMBER_ROSTER");
+    assert.equal(inspected.unclaimedRoster.length, 1);
+    assert.equal(inspected.unclaimedRoster[0].initials, "BC");
+
+    // Bob claims his roster slot and becomes MEMBER
+    const firstJoin = await callFunction<{ moveId: string; role: string }>(
+      "joinMove",
+      { code: memberCode, rosterId: inspected.unclaimedRoster[0].rosterId },
+      bob.idToken,
+    );
     assert.equal(firstJoin.moveId, moveId);
+    assert.equal(firstJoin.role, "MEMBER");
 
     const db = getFirestore();
     let moveSnap = await db.collection("moves").doc(moveId).get();
@@ -318,14 +349,31 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
 
     assert.equal(moveSnap.data()?.memberCount, 2);
     assert.equal(bobMemberSnap.data()?.role, "MEMBER");
-    assert.equal(bobMemberSnap.data()?.displayName, "Bob");
+    assert.equal(bobMemberSnap.data()?.displayName, "Bob CoOwner");
+    assert.equal(bobMemberSnap.data()?.initials, "BC");
     assert.equal(bobMoveRefSnap.data()?.role, "MEMBER");
 
     // Second join by Bob is idempotent
-    const secondJoin = await callFunction<{ moveId: string }>("joinMove", { code: joinCode }, bob.idToken);
+    const secondJoin = await callFunction<{ moveId: string; role: string }>(
+      "joinMove",
+      { code: memberCode, rosterId: inspected.unclaimedRoster[0].rosterId },
+      bob.idToken,
+    );
     assert.equal(secondJoin.moveId, moveId);
+    assert.equal(secondJoin.role, "MEMBER");
     moveSnap = await db.collection("moves").doc(moveId).get();
     assert.equal(moveSnap.data()?.memberCount, 2);
+
+    // Helper joins via helperCode -> becomes HELPER with linked Person
+    const helperJoin = await callFunction<{ moveId: string; role: string }>(
+      "joinMove",
+      { code: helperCode },
+      helper.idToken,
+    );
+    assert.equal(helperJoin.role, "HELPER");
+    const helperMemberSnap = await db.collection("moves").doc(moveId).collection("members").doc(helper.uid).get();
+    assert.equal(helperMemberSnap.data()?.role, "HELPER");
+    assert.equal(typeof helperMemberSnap.data()?.linkedPersonId, "string");
   });
 
   it("F-JOIN-03 & F-JOIN-04: expired, revoked, and unknown codes return identical not-found message; 11th failed attempt -> resource-exhausted", async () => {
@@ -522,7 +570,7 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
       updatedBy: member.uid,
     });
     await db.collection("moves").doc(moveId).collection("boxes").doc(boxId).set({
-      shortCode: "K7M2QD4X",
+      shortCode: "MH-01",
       name: "Books",
       items: ["Novels"],
       notes: "",
@@ -680,16 +728,29 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
     const earlyMember = await createAuthUser("Earliest Member");
     const lateMember = await createAuthUser("Later Member");
 
-    const { moveId, joinCode } = await callFunction<{ moveId: string; joinCode: string }>(
+    const { moveId, memberCode } = await callFunction<{ moveId: string; memberCode: string }>(
       "createMove",
-      { name: "Handover Move" },
+      {
+        name: "Handover Move",
+        creatorInitials: "OO",
+        roster: [
+          { name: "Earliest Member", initials: "EM", color: "BLUE" },
+          { name: "Later Member", initials: "LM", color: "GREEN" },
+        ],
+      },
       owner.idToken,
     );
 
-    await callFunction("joinMove", { code: joinCode }, earlyMember.idToken);
+    const inspected = await callFunction<{
+      unclaimedRoster: Array<{ rosterId: string; initials: string }>;
+    }>("inspectJoinCode", { code: memberCode }, earlyMember.idToken);
+    const emSlot = inspected.unclaimedRoster.find((r) => r.initials === "EM")!;
+    const lmSlot = inspected.unclaimedRoster.find((r) => r.initials === "LM")!;
+
+    await callFunction("joinMove", { code: memberCode, rosterId: emSlot.rosterId }, earlyMember.idToken);
     // Ensure distinct joinedAt ordering
     await new Promise((resolve) => setTimeout(resolve, 25));
-    await callFunction("joinMove", { code: joinCode }, lateMember.idToken);
+    await callFunction("joinMove", { code: memberCode, rosterId: lmSlot.rosterId }, lateMember.idToken);
 
     await callFunction("deleteAccount", {}, owner.idToken);
 
@@ -727,7 +788,7 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
     const boxId = crypto.randomUUID().toLowerCase();
     const now = FieldValue.serverTimestamp();
     await db.collection("moves").doc(moveId).collection("boxes").doc(boxId).set({
-      shortCode: "A1B2C3D4",
+      shortCode: "DM-01",
       name: "Garage Tools",
       items: ["Wrench"],
       notes: "",

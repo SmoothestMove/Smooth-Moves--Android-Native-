@@ -12,7 +12,7 @@
 ## 2. Sign in and account creation
 | Functions | Notes |
 |---|---|
-| F-AUTH-1 email + password sign-in · F-AUTH-2 Google sign-in · F-AUTH-3 create account (display name, email, password ≥ 8 chars with a strength hint) · F-AUTH-4 forgot password (neutral message) · F-AUTH-5 link to privacy policy · F-AUTH-6 inline validation (email format, password length) | States: idle, submitting (button disabled, progress), error (specific, plain words), offline ("You need a connection to sign in"). The submit button always re-enables after an outcome. Suggested layout: one screen with two modes. |
+| F-AUTH-1 email + password sign-in · F-AUTH-2 Google sign-in (with Google G logo) · F-AUTH-3 create account (display name, unique initials 1–3 chars, email, password ≥ 8 chars with show/hide toggle & strength hint, optional move code to claim Member Roster slot) · F-AUTH-4 forgot password (neutral message) · F-AUTH-5 link to privacy policy · F-AUTH-6 inline validation | States: idle, submitting (button disabled, progress), error (specific, plain words), offline ("You need a connection to sign in"). |
 
 ## 3. Choose a move
 | Functions | Notes |
@@ -22,7 +22,7 @@
 ## 4. Home (dashboard)
 | Functions | Notes |
 |---|---|
-| F-HOME-1 move name + countdown ("N days to go" / "Set your move date") · F-HOME-2 milestone progress (Packed/Loaded/Delivered/Unpacked: `n/planned`, %, bar) · F-HOME-3 **Labels ready** chip + "Remove unused labels" · F-HOME-4 breakdown by person and by space (expandable) · F-HOME-5 recent activity (last 10, tappable) · F-HOME-6 budget summary card (spent/total or "Set your budget") · F-HOME-7 next tasks (overdue and next 3 due) with quick-complete · F-HOME-8 quick actions: Scan, Add box, Make labels | States: empty ("No boxes yet" with Make labels / Add box), loading ("Downloading your move…"), offline chip. Suggested layout: a vertical scroll of cards, most important (progress) first. |
+| F-HOME-1 move name + countdown ("N days to go" / "Set your move date") · F-HOME-2 milestone progress (Packed/Loaded/Delivered/Unpacked: `n/planned`, %, bar) · F-HOME-3 **Labels ready** chip + "Remove unused labels" · F-HOME-4 breakdown by person and by space (expandable, with unique room icons) · F-HOME-5 concise recent activity (last 5 items + pinned Critical Events for move date changes & overdue tasks) · F-HOME-6 budget summary card (Owner/Member only) · F-HOME-7 next tasks (overdue and next 3 due) with quick-complete · F-HOME-8 quick actions: Scan, Add box, Make labels | States: empty ("No boxes yet" with Make labels / Add box), loading ("Downloading your move…"), offline chip, Helper restricted view (assigned tasks/boxes + Scan only). |
 
 ## 5. Boxes
 | Screen | Required functions | States |

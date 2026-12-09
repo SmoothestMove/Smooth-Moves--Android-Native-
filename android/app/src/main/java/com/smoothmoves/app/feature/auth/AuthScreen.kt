@@ -5,12 +5,16 @@ import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -23,11 +27,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.R
 import com.smoothmoves.app.data.session.GoogleSignInHelper
@@ -56,8 +64,11 @@ fun AuthRoute(
         state = uiState,
         onModeChange = viewModel::setMode,
         onDisplayNameChange = viewModel::onDisplayNameChange,
+        onInitialsChange = viewModel::onInitialsChange,
+        onOptionalMoveCodeChange = viewModel::onOptionalMoveCodeChange,
         onEmailChange = viewModel::onEmailChange,
         onPasswordChange = viewModel::onPasswordChange,
+        onTogglePasswordVisibility = viewModel::togglePasswordVisibility,
         onSubmit = viewModel::submitEmailForm,
         onGoogleSignIn = {
             coroutineScope.launch {
@@ -91,6 +102,9 @@ fun AuthScreen(
     onConfirmForgotPassword: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
+    onInitialsChange: (String) -> Unit = {},
+    onOptionalMoveCodeChange: (String) -> Unit = {},
+    onTogglePasswordVisibility: () -> Unit = {},
     onDevPass: (() -> Unit)? = null,
 ) {
     val extended = SmoothMovesThemeTokens.extendedColors
@@ -138,8 +152,11 @@ fun AuthScreen(
             AuthFieldsSection(
                 state = state,
                 onDisplayNameChange = onDisplayNameChange,
+                onInitialsChange = onInitialsChange,
+                onOptionalMoveCodeChange = onOptionalMoveCodeChange,
                 onEmailChange = onEmailChange,
                 onPasswordChange = onPasswordChange,
+                onTogglePasswordVisibility = onTogglePasswordVisibility,
             )
 
             if (state.mode == AuthMode.SIGN_IN) {
@@ -189,6 +206,12 @@ fun AuthScreen(
                     .heightIn(min = SmoothMovesTargets.tier2),
                 shape = MaterialTheme.shapes.medium,
             ) {
+                Icon(
+                    painter = painterResource(SmoothMovesIcons.GoogleLogo),
+                    contentDescription = null,
+                    tint = Color.Unspecified,
+                )
+                Spacer(modifier = Modifier.width(SmoothMovesSpacing.sm))
                 Text(
                     text = stringResource(R.string.auth_google_sign_in),
                     style = MaterialTheme.typography.labelLarge,
@@ -265,8 +288,11 @@ private fun AuthModeToggle(
 private fun AuthFieldsSection(
     state: AuthUiState,
     onDisplayNameChange: (String) -> Unit,
+    onInitialsChange: (String) -> Unit,
+    onOptionalMoveCodeChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
+    onTogglePasswordVisibility: () -> Unit,
 ) {
     if (state.mode == AuthMode.CREATE_ACCOUNT) {
         OutlinedTextField(
@@ -280,6 +306,29 @@ private fun AuthFieldsSection(
             isError = state.nameErrorRes != null,
             supportingText = state.nameErrorRes?.let { err -> { Text(text = stringResource(err)) } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        )
+
+        OutlinedTextField(
+            value = state.initials,
+            onValueChange = onInitialsChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SmoothMovesTargets.tier2),
+            label = { Text(text = stringResource(R.string.auth_field_initials)) },
+            singleLine = true,
+            isError = state.initialsErrorRes != null,
+            supportingText = {
+                val err = state.initialsErrorRes
+                if (err != null) {
+                    Text(text = stringResource(err))
+                } else {
+                    Text(text = stringResource(R.string.auth_initials_helper))
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Next,
+            ),
         )
     }
 
@@ -307,7 +356,35 @@ private fun AuthFieldsSection(
             .heightIn(min = SmoothMovesTargets.tier2),
         label = { Text(text = stringResource(R.string.auth_field_password)) },
         singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
+        visualTransformation = if (state.isPasswordVisible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        trailingIcon = {
+            val toggleLabel = if (state.isPasswordVisible) {
+                stringResource(R.string.action_hide_password)
+            } else {
+                stringResource(R.string.action_show_password)
+            }
+            val toggleIcon = if (state.isPasswordVisible) {
+                SmoothMovesIcons.VisibilityOff
+            } else {
+                SmoothMovesIcons.Visibility
+            }
+            IconButton(
+                onClick = onTogglePasswordVisibility,
+                modifier = Modifier.defaultMinSize(
+                    minWidth = SmoothMovesTargets.floor,
+                    minHeight = SmoothMovesTargets.floor,
+                ),
+            ) {
+                Icon(
+                    painter = painterResource(toggleIcon),
+                    contentDescription = toggleLabel,
+                )
+            }
+        },
         isError = state.passwordErrorRes != null,
         supportingText = {
             val errorRes = state.passwordErrorRes
@@ -325,9 +402,34 @@ private fun AuthFieldsSection(
         },
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Password,
-            imeAction = ImeAction.Done,
+            imeAction = if (state.mode == AuthMode.CREATE_ACCOUNT) ImeAction.Next else ImeAction.Done,
         ),
     )
+
+    if (state.mode == AuthMode.CREATE_ACCOUNT) {
+        OutlinedTextField(
+            value = state.optionalMoveCode,
+            onValueChange = onOptionalMoveCodeChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SmoothMovesTargets.tier2),
+            label = { Text(text = stringResource(R.string.auth_field_optional_move_code)) },
+            singleLine = true,
+            isError = state.optionalMoveCodeErrorRes != null,
+            supportingText = {
+                val err = state.optionalMoveCodeErrorRes
+                if (err != null) {
+                    Text(text = stringResource(err))
+                } else {
+                    Text(text = stringResource(R.string.auth_optional_move_code_helper))
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Done,
+            ),
+        )
+    }
 }
 
 @Composable

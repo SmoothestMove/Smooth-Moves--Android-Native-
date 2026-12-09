@@ -16,8 +16,13 @@ import com.smoothmoves.app.data.repo.TaskFieldUpdates
 import com.smoothmoves.app.data.session.AuthUser
 import com.smoothmoves.app.data.session.CreatedMovePayload
 import com.smoothmoves.app.data.session.FunctionError
+import com.smoothmoves.app.data.session.InspectedJoinCode
+import com.smoothmoves.app.data.session.RosterManageAction
+import com.smoothmoves.app.data.session.RosterSlotSpec
 import com.smoothmoves.app.data.session.SessionStore
+import com.smoothmoves.app.data.session.UnclaimedRosterOption
 import com.smoothmoves.app.domain.model.ActivityEntry
+import com.smoothmoves.app.domain.model.ActivityKind
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.model.Category
@@ -25,14 +30,18 @@ import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.DueSource
 import com.smoothmoves.app.domain.model.Expense
 import com.smoothmoves.app.domain.model.JoinCodeInfo
+import com.smoothmoves.app.domain.model.JoinCodeType
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRef
 import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import com.smoothmoves.app.domain.model.PhaseId
 import com.smoothmoves.app.domain.model.Provenance
+import com.smoothmoves.app.domain.model.RosterMember
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import com.smoothmoves.app.domain.model.Subtask
 import com.smoothmoves.app.domain.model.Task
@@ -69,6 +78,7 @@ internal class DevPassSandbox(
             email = DEV_PASS_EMAIL,
             displayName = DEV_PASS_NAME,
             usesPasswordProvider = true,
+            initials = "DV",
         ),
     )
     val userFlow: StateFlow<AuthUser> = _userFlow.asStateFlow()
@@ -77,6 +87,7 @@ internal class DevPassSandbox(
     private val moveRefsByUid = MutableStateFlow<Map<String, List<MoveRef>>>(emptyMap())
     private val joinCodesByMoveId = MutableStateFlow<Map<String, JoinCodeInfo>>(emptyMap())
     private val membersByMoveId = MutableStateFlow<Map<String, List<Member>>>(emptyMap())
+    private val rosterByMoveId = MutableStateFlow<Map<String, List<RosterMember>>>(emptyMap())
     private val peopleByMoveId = MutableStateFlow<Map<String, List<Person>>>(emptyMap())
     private val spacesByMoveId = MutableStateFlow<Map<String, List<Space>>>(emptyMap())
     private val boxesByMoveId = MutableStateFlow<Map<String, List<Box>>>(emptyMap())
@@ -91,6 +102,7 @@ internal class DevPassSandbox(
             email = DEV_PASS_EMAIL,
             displayName = DEV_PASS_NAME,
             usesPasswordProvider = true,
+            initials = "DV",
         )
         if (!movesById.value.containsKey(DEV_REVIEW_MOVE_ID)) {
             val moveDate = nextJanuaryFirstIso()
@@ -98,7 +110,10 @@ internal class DevPassSandbox(
                 moveId = DEV_REVIEW_MOVE_ID,
                 name = DEV_REVIEW_MOVE_NAME,
                 moveDate = moveDate,
-                joinCode = DEV_REVIEW_JOIN_CODE,
+                helperCode = DEV_REVIEW_JOIN_CODE,
+                memberCode = DEV_REVIEW_MEMBER_CODE,
+                creatorInitials = "DV",
+                rosterSpecs = emptyList(),
             )
         }
         sessionStore.markServerSnapshotReceived(DEV_PASS_UID, DEV_REVIEW_MOVE_ID)
@@ -152,7 +167,10 @@ internal class DevPassSandbox(
         moveId: String,
         name: String,
         moveDate: String?,
-        joinCode: String,
+        helperCode: String,
+        memberCode: String = randomJoinCode(),
+        creatorInitials: String? = null,
+        rosterSpecs: List<RosterSlotSpec> = emptyList(),
     ) {
         val now = clock.now()
         val currentUser = _userFlow.value
@@ -176,6 +194,9 @@ internal class DevPassSandbox(
             role = MoveRole.OWNER,
             joinedAt = now,
         )
+        val initials = Codes.normaliseInitials(creatorInitials)
+            ?: Codes.normaliseInitials(currentUser.initials)
+            ?: Codes.deriveInitials(displayName, fallback = "DV")
         val ownerPersonId = Ids.newId()
         val member = Member(
             uid = currentUser.uid,
@@ -183,19 +204,18 @@ internal class DevPassSandbox(
             displayName = displayName,
             joinedAt = now,
             linkedPersonId = ownerPersonId,
+            initials = initials,
         )
+        val exp = now.plusSeconds(FOURTEEN_DAYS_SECONDS)
         val joinCodeInfo = JoinCodeInfo(
-            code = joinCode,
+            code = helperCode,
+            expiresAt = exp,
             createdAt = now,
-            expiresAt = now.plusSeconds(FOURTEEN_DAYS_SECONDS),
+            memberCode = memberCode,
+            memberCodeExpiresAt = exp,
+            helperCode = helperCode,
+            helperCodeExpiresAt = exp,
         )
-        val initials = displayName
-            .trim()
-            .split(Regex("\\s+"))
-            .filter { it.isNotEmpty() }
-            .take(2)
-            .joinToString("") { it.take(1).uppercase(Locale.ROOT) }
-            .ifEmpty { "D" }
 
         val ownerPerson = Person(
             id = ownerPersonId,
@@ -205,7 +225,35 @@ internal class DevPassSandbox(
             linkedUid = currentUser.uid,
             archivedAt = null,
             provenance = provenance,
+            roleKind = PersonRoleKind.MEMBER,
         )
+
+        val rosterPeople = mutableListOf<Person>()
+        val rosterEntries = rosterSpecs.map { spec ->
+            val pId = Ids.newId()
+            val rId = Ids.newId()
+            val cleanInit = Codes.normaliseInitials(spec.initials) ?: Codes.deriveInitials(spec.name)
+            rosterPeople += Person(
+                id = pId,
+                name = spec.name.trim(),
+                initials = cleanInit,
+                color = spec.color,
+                linkedUid = null,
+                archivedAt = null,
+                provenance = provenance,
+                roleKind = PersonRoleKind.MEMBER,
+            )
+            RosterMember(
+                id = rId,
+                name = spec.name.trim(),
+                initials = cleanInit,
+                color = spec.color,
+                personId = pId,
+                claimedByUid = null,
+                claimedAt = null,
+                provenance = provenance,
+            )
+        }
 
         val parsedSeed = parseTemplateAssets(moveDate = moveDate, provenance = provenance)
 
@@ -216,7 +264,8 @@ internal class DevPassSandbox(
         }
         joinCodesByMoveId.update { it + (moveId to joinCodeInfo) }
         membersByMoveId.update { it + (moveId to listOf(member)) }
-        peopleByMoveId.update { it + (moveId to listOf(ownerPerson)) }
+        rosterByMoveId.update { it + (moveId to rosterEntries) }
+        peopleByMoveId.update { it + (moveId to (listOf(ownerPerson) + rosterPeople)) }
         spacesByMoveId.update { it + (moveId to parsedSeed.spaces) }
         categoriesByMoveId.update { it + (moveId to parsedSeed.categories) }
         tasksByMoveId.update { it + (moveId to parsedSeed.tasks) }
@@ -319,6 +368,7 @@ internal class DevPassSandbox(
                             color = ColorKey.fromStorage(obj.getString("color")),
                             archivedAt = null,
                             provenance = provenance,
+                            icon = SpaceIcon.fromStorage(obj.optString("icon", systemKey)).storageKey,
                         ),
                     )
                 }
@@ -349,6 +399,7 @@ internal class DevPassSandbox(
                 color = ColorKey.ORANGE,
                 archivedAt = null,
                 provenance = provenance,
+                icon = SpaceIcon.KITCHEN.storageKey,
             ),
         ),
     )
@@ -358,6 +409,8 @@ internal class DevPassSandbox(
     suspend fun createMove(
         name: String,
         moveDate: String?,
+        creatorInitials: String? = null,
+        roster: List<RosterSlotSpec> = emptyList(),
     ): AppResult<CreatedMovePayload, FunctionError> {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || trimmed.length > 80) {
@@ -368,31 +421,154 @@ internal class DevPassSandbox(
             return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
         }
         val moveId = Ids.newId()
-        val joinCode = randomJoinCode()
-        seedMoveInternal(moveId = moveId, name = trimmed, moveDate = validDate, joinCode = joinCode)
+        val helperCode = randomJoinCode()
+        var memberCode = randomJoinCode()
+        while (memberCode == helperCode) {
+            memberCode = randomJoinCode()
+        }
+        seedMoveInternal(
+            moveId = moveId,
+            name = trimmed,
+            moveDate = validDate,
+            helperCode = helperCode,
+            memberCode = memberCode,
+            creatorInitials = creatorInitials,
+            rosterSpecs = roster,
+        )
         sessionStore.markServerSnapshotReceived(_userFlow.value.uid, moveId)
-        return AppResult.Success(CreatedMovePayload(moveId = moveId, joinCode = joinCode))
+        return AppResult.Success(
+            CreatedMovePayload(
+                moveId = moveId,
+                joinCode = helperCode,
+                memberCode = memberCode,
+                helperCode = helperCode,
+            ),
+        )
     }
 
-    suspend fun joinMove(normalisedCode: String): AppResult<String, FunctionError> {
-        val matchedMoveId = joinCodesByMoveId.value.entries
-            .firstOrNull { it.value.code == normalisedCode }
-            ?.key
+    fun inspectJoinCode(normalisedCode: String): AppResult<InspectedJoinCode, FunctionError> {
+        for ((moveId, info) in joinCodesByMoveId.value.entries) {
+            val isMemberCode = info.memberCode == normalisedCode
+            val isHelperCode = info.helperCode == normalisedCode || info.code == normalisedCode
+            if (isMemberCode || isHelperCode) {
+                val move = movesById.value[moveId] ?: continue
+                val codeType = if (isMemberCode) JoinCodeType.MEMBER_ROSTER else JoinCodeType.HELPER
+                val unclaimed = if (isMemberCode) {
+                    rosterByMoveId.value[moveId].orEmpty()
+                        .filter { !it.isClaimed }
+                        .map { UnclaimedRosterOption(it.id, it.name, it.initials, it.color) }
+                } else {
+                    emptyList()
+                }
+                val existingRole = membersByMoveId.value[moveId].orEmpty()
+                    .firstOrNull { it.uid == _userFlow.value.uid }?.role
+                return AppResult.Success(
+                    InspectedJoinCode(
+                        moveId = moveId,
+                        moveName = move.name,
+                        codeType = codeType,
+                        alreadyJoinedRole = existingRole,
+                        unclaimedRoster = unclaimed,
+                    ),
+                )
+            }
+        }
+        return AppResult.Failure(FunctionError.INVALID_OR_EXPIRED_CODE)
+    }
+
+    suspend fun joinMove(
+        normalisedCode: String,
+        rosterId: String? = null,
+    ): AppResult<String, FunctionError> {
+        val inspected = when (val res = inspectJoinCode(normalisedCode)) {
+            is AppResult.Success -> res.value
+            is AppResult.Failure -> return AppResult.Failure(res.error)
+        }
+        val uid = _userFlow.value.uid
+        if (inspected.codeType == JoinCodeType.MEMBER_ROSTER && inspected.alreadyJoinedRole == null) {
+            val slot = rosterByMoveId.value[inspected.moveId].orEmpty()
+                .firstOrNull { it.id == rosterId && !it.isClaimed }
+                ?: return AppResult.Failure(FunctionError.MOVE_FULL_OR_PRECONDITION)
+            val now = clock.now()
+            rosterByMoveId.update { all ->
+                all + (inspected.moveId to all[inspected.moveId].orEmpty().map {
+                    if (it.id == slot.id) it.copy(claimedByUid = uid, claimedAt = now) else it
+                })
+            }
+        }
+        sessionStore.markServerSnapshotReceived(uid, inspected.moveId)
+        return AppResult.Success(inspected.moveId)
+    }
+
+    fun rotateJoinCode(
+        moveId: String,
+        codeType: JoinCodeType = JoinCodeType.HELPER,
+    ): AppResult<String, FunctionError> {
+        val existing = joinCodesByMoveId.value[moveId]
             ?: return AppResult.Failure(FunctionError.INVALID_OR_EXPIRED_CODE)
-        sessionStore.markServerSnapshotReceived(_userFlow.value.uid, matchedMoveId)
-        return AppResult.Success(matchedMoveId)
+        val newCode = randomJoinCode()
+        val exp = clock.now().plusSeconds(FOURTEEN_DAYS_SECONDS)
+        val updated = if (codeType == JoinCodeType.MEMBER_ROSTER) {
+            existing.copy(memberCode = newCode, memberCodeExpiresAt = exp)
+        } else {
+            existing.copy(code = newCode, expiresAt = exp, helperCode = newCode, helperCodeExpiresAt = exp)
+        }
+        joinCodesByMoveId.update { it + (moveId to updated) }
+        return AppResult.Success(newCode)
     }
 
-    fun rotateJoinCode(moveId: String): AppResult<String, FunctionError> {
-        if (!movesById.value.containsKey(moveId)) {
-            return AppResult.Failure(FunctionError.INVALID_OR_EXPIRED_CODE)
+    fun manageRosterSlot(
+        moveId: String,
+        action: RosterManageAction,
+        rosterId: String?,
+        name: String?,
+        initials: String?,
+        color: ColorKey?,
+    ): AppResult<Unit, FunctionError> {
+        val uid = _userFlow.value.uid
+        val prov = newProvenance(uid)
+        when (action) {
+            RosterManageAction.REMOVE -> {
+                val target = rosterByMoveId.value[moveId].orEmpty().firstOrNull { it.id == rosterId }
+                    ?: return AppResult.Success(Unit)
+                if (target.isClaimed) return AppResult.Failure(FunctionError.MOVE_FULL_OR_PRECONDITION)
+                rosterByMoveId.update { map ->
+                    map + (moveId to map[moveId].orEmpty().filterNot { it.id == rosterId })
+                }
+                archivePerson(moveId, target.personId, uid)
+            }
+            RosterManageAction.ADD -> {
+                val cleanName = name?.trim()?.takeIf { it.length in 1..60 }
+                    ?: return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
+                val cleanInit = Codes.normaliseInitials(initials ?: Codes.deriveInitials(cleanName))
+                    ?: return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
+                val usedInits = rosterByMoveId.value[moveId].orEmpty().map { it.initials } +
+                    membersByMoveId.value[moveId].orEmpty().filter { it.role.isFullMember }.map { it.initials }
+                if (cleanInit in usedInits) return AppResult.Failure(FunctionError.ALREADY_EXISTS)
+                val pId = Ids.newId()
+                val rId = Ids.newId()
+                val resolvedColor = color?.takeIf { it.isStorable } ?: ColorKey.BLUE
+                createPerson(moveId, pId, cleanName, cleanInit, resolvedColor, null, uid, PersonRoleKind.MEMBER)
+                val slot = RosterMember(rId, cleanName, cleanInit, resolvedColor, pId, null, null, prov)
+                rosterByMoveId.update { map -> map + (moveId to (map[moveId].orEmpty() + slot)) }
+            }
+            RosterManageAction.UPDATE -> {
+                val target = rosterByMoveId.value[moveId].orEmpty().firstOrNull { it.id == rosterId }
+                    ?: return AppResult.Failure(FunctionError.INVALID_OR_EXPIRED_CODE)
+                val cleanName = name?.trim()?.takeIf { it.length in 1..60 }
+                    ?: return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
+                val cleanInit = Codes.normaliseInitials(initials ?: Codes.deriveInitials(cleanName))
+                    ?: return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
+                val resolvedColor = color?.takeIf { it.isStorable } ?: target.color
+                rosterByMoveId.update { map ->
+                    map + (moveId to map[moveId].orEmpty().map {
+                        if (it.id == target.id) it.copy(name = cleanName, initials = cleanInit, color = resolvedColor) else it
+                    })
+                }
+                updatePerson(moveId, target.personId, PersonUpdates(name = cleanName, initials = cleanInit, color = resolvedColor), uid)
+            }
         }
-        val newCode = randomJoinCode()
-        val now = clock.now()
-        joinCodesByMoveId.update { map ->
-            map + (moveId to JoinCodeInfo(code = newCode, createdAt = now, expiresAt = now.plusSeconds(FOURTEEN_DAYS_SECONDS)))
-        }
-        return AppResult.Success(newCode)
+        return AppResult.Success(Unit)
     }
 
     fun deleteMove(moveId: String): AppResult<Unit, FunctionError> {
@@ -403,6 +579,7 @@ internal class DevPassSandbox(
         }
         joinCodesByMoveId.update { it - moveId }
         membersByMoveId.update { it - moveId }
+        rosterByMoveId.update { it - moveId }
         peopleByMoveId.update { it - moveId }
         spacesByMoveId.update { it - moveId }
         boxesByMoveId.update { it - moveId }
@@ -413,21 +590,29 @@ internal class DevPassSandbox(
         return AppResult.Success(Unit)
     }
 
-    fun updateDisplayName(name: String): AppResult<Unit, FunctionError> {
+    fun updateDisplayName(
+        name: String,
+        initials: String? = null,
+    ): AppResult<Unit, FunctionError> {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || trimmed.length > 60) {
             return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
         }
+        val cleanInit = initials?.let { Codes.normaliseInitials(it) ?: return AppResult.Failure(FunctionError.INVALID_ARGUMENT) }
         val uid = _userFlow.value.uid
-        _userFlow.update { it.copy(displayName = trimmed) }
+        _userFlow.update { it.copy(displayName = trimmed, initials = cleanInit ?: it.initials) }
         membersByMoveId.update { all ->
             all.mapValues { (_, list) ->
-                list.map { m -> if (m.uid == uid) m.copy(displayName = trimmed) else m }
+                list.map { m ->
+                    if (m.uid == uid) m.copy(displayName = trimmed, initials = cleanInit ?: m.initials) else m
+                }
             }
         }
         peopleByMoveId.update { all ->
             all.mapValues { (_, list) ->
-                list.map { p -> if (p.linkedUid == uid) p.copy(name = trimmed) else p }
+                list.map { p ->
+                    if (p.linkedUid == uid) p.copy(name = trimmed, initials = cleanInit ?: p.initials) else p
+                }
             }
         }
         return AppResult.Success(Unit)
@@ -446,6 +631,9 @@ internal class DevPassSandbox(
 
     fun observeMembers(moveId: String): Flow<List<Member>> =
         membersByMoveId.map { it[moveId].orEmpty() }
+
+    fun observeRoster(moveId: String): Flow<List<RosterMember>> =
+        rosterByMoveId.map { it[moveId].orEmpty() }
 
     fun updateMoveName(moveId: String, name: String, actorUid: String) {
         movesById.update { map ->
@@ -481,6 +669,7 @@ internal class DevPassSandbox(
         color: ColorKey,
         linkedUid: String?,
         actorUid: String,
+        roleKind: PersonRoleKind = PersonRoleKind.HELPER,
     ) {
         val created = Person(
             id = personId,
@@ -490,6 +679,7 @@ internal class DevPassSandbox(
             linkedUid = linkedUid,
             archivedAt = null,
             provenance = newProvenance(actorUid),
+            roleKind = roleKind,
         )
         peopleByMoveId.update { map ->
             val list = map[moveId].orEmpty().filterNot { it.id == personId } + created
@@ -507,6 +697,7 @@ internal class DevPassSandbox(
                         name = updates.name ?: p.name,
                         initials = updates.initials ?: p.initials,
                         color = updates.color ?: p.color,
+                        roleKind = updates.roleKind ?: p.roleKind,
                         linkedUid = if (updates.updateLinkedUid) updates.linkedUid else p.linkedUid,
                         provenance = updatedProvenance(p.provenance, actorUid),
                     )
@@ -547,6 +738,7 @@ internal class DevPassSandbox(
         kind: SpaceKind,
         color: ColorKey,
         actorUid: String,
+        icon: String = SpaceIcon.OTHER_ROOM.storageKey,
     ) {
         val created = Space(
             id = spaceId,
@@ -555,6 +747,7 @@ internal class DevPassSandbox(
             color = color,
             archivedAt = null,
             provenance = newProvenance(actorUid),
+            icon = SpaceIcon.fromStorage(icon).storageKey,
         )
         spacesByMoveId.update { map ->
             val list = map[moveId].orEmpty().filterNot { it.id == spaceId } + created
@@ -572,6 +765,7 @@ internal class DevPassSandbox(
                         name = updates.name ?: s.name,
                         kind = updates.kind ?: s.kind,
                         color = updates.color ?: s.color,
+                        icon = updates.icon?.let { SpaceIcon.fromStorage(it).storageKey } ?: s.icon,
                         provenance = updatedProvenance(s.provenance, actorUid),
                     )
                 }
@@ -647,6 +841,32 @@ internal class DevPassSandbox(
             provenance = prov,
         )
         boxesByMoveId.update { map -> map + (moveId to (map[moveId].orEmpty() + box)) }
+        activityByMoveId.update { map -> map + (moveId to (listOf(entry) + map[moveId].orEmpty())) }
+    }
+
+    fun recordMoveDateChangedActivity(
+        moveId: String,
+        activityEntryId: String,
+        previousMoveDate: String?,
+        newMoveDate: String?,
+        actorUid: String,
+    ) {
+        if (previousMoveDate == newMoveDate) return
+        val prov = newProvenance(actorUid)
+        val entry = ActivityEntry(
+            id = activityEntryId,
+            boxId = "",
+            boxLabel = "",
+            fromStatus = null,
+            toStatus = BoxStatus.UNKNOWN,
+            source = ActivitySource.TAP,
+            at = clock.now(),
+            by = actorUid,
+            provenance = prov,
+            kind = ActivityKind.MOVE_DATE_CHANGED,
+            previousMoveDate = previousMoveDate,
+            newMoveDate = newMoveDate,
+        )
         activityByMoveId.update { map -> map + (moveId to (listOf(entry) + map[moveId].orEmpty())) }
     }
 
@@ -1033,6 +1253,7 @@ internal class DevPassSandbox(
         const val DEV_REVIEW_MOVE_ID = "move-dev-review"
         const val DEV_REVIEW_MOVE_NAME = "Dev Review"
         const val DEV_REVIEW_JOIN_CODE = "DEV27REV1W"
+        const val DEV_REVIEW_MEMBER_CODE = "MBR27REV1W"
         private const val TEMPLATE_ASSET_NAME = "planner-template.v1.json"
         private const val FOURTEEN_DAYS_SECONDS = 14L * 24L * 60L * 60L
     }

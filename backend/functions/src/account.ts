@@ -2,6 +2,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, Firestore, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions/v2";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { deriveInitialsFromName, normaliseInitials } from "./codes";
 import { RECENT_SIGN_IN_MAX_AGE_SECONDS } from "./limits";
 import {
   CALLABLE_OPTIONS,
@@ -28,25 +29,26 @@ async function transferMoveOwnershipAndLeave(
     moveRef.collection("people").where("linkedUid", "==", departingOwnerUid).get(),
   ]);
 
-  const otherMembers = membersSnap.docs
-    .filter((d) => d.id !== departingOwnerUid)
+  const otherParticipants = membersSnap.docs.filter((d) => d.id !== departingOwnerUid);
+  const eligibleCoMembers = otherParticipants
+    .filter((d) => d.data().role === "MEMBER")
     .sort((a, b) => {
       const diff = getJoinedMillis(a.data().joinedAt) - getJoinedMillis(b.data().joinedAt);
       return diff !== 0 ? diff : a.id.localeCompare(b.id);
     });
 
-  if (otherMembers.length === 0) {
+  if (eligibleCoMembers.length === 0) {
     await purgeMoveCompletely(db, moveId);
     return;
   }
 
-  const successorUid = otherMembers[0].id;
+  const successorUid = eligibleCoMembers[0].id;
   const serverNow = FieldValue.serverTimestamp();
   const batch = db.batch();
 
   batch.update(moveRef, {
     ownerUid: successorUid,
-    memberCount: otherMembers.length,
+    memberCount: otherParticipants.length,
     updatedAt: serverNow,
     updatedBy: successorUid,
   });
@@ -84,6 +86,14 @@ export const updateDisplayName = onCall(CALLABLE_OPTIONS, async (request) => {
     throw new HttpsError("invalid-argument", "Display name must be between 1 and 60 characters.");
   }
 
+  let explicitInitials: string | null = null;
+  if (payload.initials !== undefined && payload.initials !== null) {
+    explicitInitials = normaliseInitials(payload.initials);
+    if (!explicitInitials) {
+      throw new HttpsError("invalid-argument", "Initials must be 1 to 3 uppercase letters (A-Z).");
+    }
+  }
+
   const db = getFirestore();
   const userRef = db.collection("users").doc(uid);
   const [userSnap, moveRefsSnap] = await Promise.all([
@@ -99,16 +109,29 @@ export const updateDisplayName = onCall(CALLABLE_OPTIONS, async (request) => {
 
   const ops: Array<(b: FirebaseFirestore.WriteBatch) => void> = [];
   if (userSnap.exists) {
-    ops.push((b) => b.update(userRef, { displayName: trimmed }));
+    const userUpdate: { displayName: string; initials?: string } = { displayName: trimmed };
+    if (explicitInitials) {
+      userUpdate.initials = explicitInitials;
+    }
+    ops.push((b) => b.update(userRef, userUpdate));
   } else {
+    const derived = explicitInitials ?? deriveInitialsFromName(trimmed);
     ops.push((b) =>
-      b.set(userRef, { displayName: trimmed, createdAt: FieldValue.serverTimestamp() }),
+      b.set(userRef, {
+        displayName: trimmed,
+        initials: derived,
+        createdAt: FieldValue.serverTimestamp(),
+      }),
     );
   }
 
   for (const mSnap of memberSnaps) {
     if (mSnap.exists) {
-      ops.push((b) => b.update(mSnap.ref, { displayName: trimmed }));
+      const memberUpdate: { displayName: string; initials?: string } = { displayName: trimmed };
+      if (explicitInitials) {
+        memberUpdate.initials = explicitInitials;
+      }
+      ops.push((b) => b.update(mSnap.ref, memberUpdate));
     }
   }
 

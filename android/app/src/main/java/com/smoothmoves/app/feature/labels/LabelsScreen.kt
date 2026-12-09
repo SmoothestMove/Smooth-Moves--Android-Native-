@@ -78,7 +78,7 @@ fun LabelsScreen(
     onSelectPerson: (String?) -> Unit,
     onSelectSpace: (String?) -> Unit,
     onCreatePersonInline: (String, String, ColorKey, Boolean) -> String,
-    onCreateSpaceInline: (String, SpaceKind, ColorKey) -> String,
+    onCreateSpaceInline: (String, SpaceKind, ColorKey, String) -> String,
     onSubmitQuickAdd: () -> Unit,
     onSubmitGeneratePdf: () -> Unit,
     onOpenPdf: (String) -> Unit,
@@ -168,6 +168,13 @@ fun LabelsScreen(
                     selectedPersonId = state.selectedPersonId,
                     onSelectPersonId = onSelectPerson,
                     onCreatePersonInline = onCreatePersonInline,
+                    labelRes = R.string.labels_member_picker_label,
+                )
+
+                Text(
+                    text = stringResource(R.string.labels_next_code_preview_format, state.nextCodePreview),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
 
                 SpacePicker(
@@ -253,6 +260,13 @@ fun LabelsScreen(
                     selectedPersonId = state.selectedPersonId,
                     onSelectPersonId = onSelectPerson,
                     onCreatePersonInline = onCreatePersonInline,
+                    labelRes = R.string.labels_member_picker_label,
+                )
+
+                Text(
+                    text = stringResource(R.string.labels_next_code_preview_format, state.nextCodePreview),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
 
                 SpacePicker(

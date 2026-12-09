@@ -10,7 +10,9 @@ import com.smoothmoves.app.data.repo.SpaceRepository
 import com.smoothmoves.app.data.repo.SpaceUpdates
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -42,12 +44,15 @@ class FirestorePersonRepository(
         color: ColorKey,
         linkedUid: String?,
         actorUid: String,
+        roleKind: PersonRoleKind,
     ) {
         val db = provider.dbOrNull() ?: return
+        val storableRole = if (roleKind.isStorable) roleKind else PersonRoleKind.HELPER
         val doc = HashMap<String, Any?>(provenanceOnCreate(actorUid)).apply {
             put("name", name.trim())
             put("initials", initials.trim())
             put("color", color.toStorage())
+            put("roleKind", storableRole.toStorage())
             put("linkedUid", linkedUid)
             put("archivedAt", null)
         }
@@ -70,6 +75,7 @@ class FirestorePersonRepository(
             updates.name?.let { put("name", it.trim()) }
             updates.initials?.let { put("initials", it.trim()) }
             updates.color?.let { put("color", it.toStorage()) }
+            updates.roleKind?.takeIf { it.isStorable }?.let { put("roleKind", it.toStorage()) }
             if (updates.updateLinkedUid) {
                 put("linkedUid", updates.linkedUid)
             }
@@ -143,12 +149,15 @@ class FirestoreSpaceRepository(
         kind: SpaceKind,
         color: ColorKey,
         actorUid: String,
+        icon: String,
     ) {
         val db = provider.dbOrNull() ?: return
+        val validIcon = SpaceIcon.fromStorage(icon).storageKey
         val doc = HashMap<String, Any?>(provenanceOnCreate(actorUid)).apply {
             put("name", name.trim())
             put("kind", kind.toStorage())
             put("color", color.toStorage())
+            put("icon", validIcon)
             put("archivedAt", null)
         }
         with(provider) {
@@ -170,6 +179,7 @@ class FirestoreSpaceRepository(
             updates.name?.let { put("name", it.trim()) }
             updates.kind?.let { put("kind", it.toStorage()) }
             updates.color?.let { put("color", it.toStorage()) }
+            updates.icon?.let { put("icon", SpaceIcon.fromStorage(it).storageKey) }
         }
         with(provider) {
             db.collection("moves").document(moveId)

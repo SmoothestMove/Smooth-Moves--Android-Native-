@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.core.QrPayload
 import com.smoothmoves.app.domain.model.Box as DomainBox
 import com.smoothmoves.app.domain.model.ColorKey
@@ -143,8 +144,8 @@ class F4ScreensComposeTest {
     @Test
     fun C_SCN_02_manualEntryFormatsTolerantInputShowsInlineErrorsAndOpensValidBox() {
         val targetBox = DomainBox(
-            id = "box-k7m2",
-            shortCode = "K7M2QD4X",
+            id = "box-jk01",
+            shortCode = "JK-01",
             name = "Bedroom Lamps",
             items = emptyList(),
             notes = "",
@@ -190,27 +191,27 @@ class F4ScreensComposeTest {
         // Open box button is disabled when empty
         composeRule.onNodeWithText("Open box").performScrollTo().assertIsNotEnabled()
 
-        // Unknown valid code with O/I/L tolerance ("koil-qd4x" -> "K011-QD4X") shows not-found inline error
-        composeRule.onNodeWithText("8-character box code").performScrollTo().performTextInput("koil-qd4x")
+        // Unknown valid code with O/I/L digit tolerance ("al-oi" -> "AL-01") shows not-found inline error
+        composeRule.onNodeWithText("Box code (e.g. JK-01)").performScrollTo().performTextInput("al-oi")
         composeRule.waitForIdle()
-        assertEquals("K011-QD4X", scanVm.uiState.value.manualCodeInput)
+        assertEquals("AL-01", scanVm.uiState.value.manualCodeInput)
         composeRule.onNodeWithText("Open box").performScrollTo().assertIsEnabled().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("No box with this code in this move.").performScrollTo().assertIsDisplayed()
 
-        // Invalid character 'U' ("UUUUUUUU") keeps Open box disabled and shows invalid code error
-        composeRule.onNodeWithText("8-character box code").performScrollTo().performTextReplacement("uuuuuuuu")
+        // Invalid box number "00" ("jk-00") keeps Open box disabled and shows invalid code error
+        composeRule.onNodeWithText("Box code (e.g. JK-01)").performScrollTo().performTextReplacement("jk-00")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Open box").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithText("Enter a valid 8-character Smooth Moves box code.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Enter a valid Smooth Moves box code (e.g. JK-01).").performScrollTo().assertIsDisplayed()
 
-        // Valid lowercase hyphenated code "k7m2-qd4x" opens the box
-        composeRule.onNodeWithText("8-character box code").performScrollTo().performTextReplacement("k7m2-qd4x")
+        // Valid lowercase hyphenated code "jk-01" opens the box
+        composeRule.onNodeWithText("Box code (e.g. JK-01)").performScrollTo().performTextReplacement("jk-01")
         composeRule.waitForIdle()
-        assertEquals("K7M2-QD4X", scanVm.uiState.value.manualCodeInput)
+        assertEquals("JK-01", scanVm.uiState.value.manualCodeInput)
         composeRule.onNodeWithText("Open box").performScrollTo().assertIsEnabled().performClick()
         composeRule.waitForIdle()
-        assertEquals("box-k7m2", openedBoxId)
+        assertEquals("box-jk01", openedBoxId)
     }
 
     @Test
@@ -280,7 +281,7 @@ class F4ScreensComposeTest {
         boxRepo.boxesFlow.value = vectorStatuses.mapIndexed { idx, status ->
             DomainBox(
                 id = "b-$idx",
-                shortCode = "K7M2QD4$idx",
+                shortCode = Codes.formatSequentialBoxCode("S", idx + 1),
                 name = "Box $idx",
                 items = emptyList(),
                 notes = "",
@@ -309,20 +310,14 @@ class F4ScreensComposeTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun S1_01_and_S1_05_qrBitmapDecodesBackToPayloadAnd120BoxPdfGeneratesValidPdfBytes() {
-        val payload = QrPayload.format("K7M2QD4X")
+        val payload = QrPayload.format("JK-01")
         val bitmap = QrCodeEncoder.encodePayloadBitmap(payload, sizePx = 360)
         val decoded = QrCodeEncoder.decodePayloadFromBitmap(bitmap)
-        assertEquals("SM1-K7M2QD4X", decoded)
+        assertEquals("SM1-JK-01", decoded)
         val parsed = QrPayload.parse(decoded.orEmpty())
-        assertEquals("K7M2QD4X", parsed)
+        assertEquals("JK-01", parsed)
 
-        val codes120 = (0 until 120).map { i ->
-            val alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-            val d2 = alphabet[(i / 1024) % 32]
-            val d1 = alphabet[(i / 32) % 32]
-            val d0 = alphabet[i % 32]
-            "K7M2Q$d2$d1$d0"
-        }
+        val codes120 = Codes.nextSequentialBoxCodes("JK", existingShortCodes = emptySet(), count = 120)
         assertEquals(120, codes120.toSet().size)
         assertEquals(10, LabelSheetLayout.pageCount(codes120.size))
 
@@ -359,7 +354,7 @@ class F4ScreensComposeTest {
     fun C_FNT_01_f4ScreensRenderAt200PercentFontScaleInLightAndDarkThemes() {
         val sampleBox = DomainBox(
             id = "box-1",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "Living Room Books",
             items = listOf("Novels"),
             notes = "Heavy",
@@ -411,7 +406,7 @@ class F4ScreensComposeTest {
                                 onSelectPerson = {},
                                 onSelectSpace = {},
                                 onCreatePersonInline = { _, _, _, _ -> "p1" },
-                                onCreateSpaceInline = { _, _, _ -> "s1" },
+                                onCreateSpaceInline = { _, _, _, _ -> "s1" },
                                 onSubmitQuickAdd = {},
                                 onSubmitGeneratePdf = {},
                                 onOpenPdf = {},
@@ -431,7 +426,7 @@ class F4ScreensComposeTest {
 
             screenIndex = 1
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("K7M2-QD4X").assertIsDisplayed()
+            composeRule.onNodeWithText("JK-01").assertIsDisplayed()
 
             screenIndex = 2
             composeRule.waitForIdle()

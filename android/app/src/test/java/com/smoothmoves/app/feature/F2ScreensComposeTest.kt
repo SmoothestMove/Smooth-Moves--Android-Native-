@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.smoothmoves.app.data.session.MoveSummaryItem
@@ -169,6 +170,7 @@ class F2ScreensComposeTest {
         showAccount = true
         composeRule.waitForIdle()
         composeRule.onNodeWithText("pass ownership to the earliest-joined member", substring = true)
+            .performScrollTo()
             .assertIsDisplayed()
     }
 }

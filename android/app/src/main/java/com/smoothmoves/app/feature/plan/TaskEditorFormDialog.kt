@@ -318,61 +318,87 @@ fun TaskEditorFormDialog(
     onDeleteTask: (() -> Unit)?,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    isHelperMode: Boolean = false,
 ) {
     var showPhaseMenu by remember { mutableStateOf(false) }
     var showManualDatePicker by rememberSaveable { mutableStateOf(false) }
 
     FormScaffoldDialog(
-        titleRes = if (draft.isEditMode) R.string.action_edit_task else R.string.action_add_task,
+        titleRes = when {
+            isHelperMode -> R.string.helper_task_details_title
+            draft.isEditMode -> R.string.action_edit_task
+            else -> R.string.action_add_task
+        },
         saveLabelRes = R.string.action_save,
         onDismiss = onDismiss,
         onSave = onSave,
     ) {
-        OutlinedTextField(
-            value = draft.title,
-            onValueChange = { onDraftChange(draft.withTitle(it)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = SmoothMovesTargets.tier2),
-            label = { Text(text = stringResource(R.string.task_field_title)) },
-            singleLine = true,
-            isError = draft.titleErrorRes != null,
-            supportingText = draft.titleErrorRes?.let { err -> { Text(text = stringResource(err)) } },
-        )
-
-        OutlinedTextField(
-            value = draft.description,
-            onValueChange = { onDraftChange(draft.withDescription(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(text = stringResource(R.string.task_field_description)) },
-        )
-
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { showPhaseMenu = true },
+        if (isHelperMode) {
+            Text(
+                text = draft.title,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (draft.description.isNotBlank()) {
+                Text(
+                    text = draft.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!draft.dueDate.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.plan_due_date_format, draft.dueDate),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            OutlinedTextField(
+                value = draft.title,
+                onValueChange = { onDraftChange(draft.withTitle(it)) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SmoothMovesTargets.tier2),
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.task_phase_selected_format,
-                        stringResource(phaseTitleRes(draft.phaseId)),
-                    ),
-                )
-            }
-            DropdownMenu(
-                expanded = showPhaseMenu,
-                onDismissRequest = { showPhaseMenu = false },
-            ) {
-                PhaseId.ORDERED_PHASES.forEach { phase ->
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(phaseTitleRes(phase))) },
-                        onClick = {
-                            showPhaseMenu = false
-                            onDraftChange(draft.copy(phaseId = phase))
-                        },
+                label = { Text(text = stringResource(R.string.task_field_title)) },
+                singleLine = true,
+                isError = draft.titleErrorRes != null,
+                supportingText = draft.titleErrorRes?.let { err -> { Text(text = stringResource(err)) } },
+            )
+
+            OutlinedTextField(
+                value = draft.description,
+                onValueChange = { onDraftChange(draft.withDescription(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(text = stringResource(R.string.task_field_description)) },
+            )
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { showPhaseMenu = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.task_phase_selected_format,
+                            stringResource(phaseTitleRes(draft.phaseId)),
+                        ),
                     )
+                }
+                DropdownMenu(
+                    expanded = showPhaseMenu,
+                    onDismissRequest = { showPhaseMenu = false },
+                ) {
+                    PhaseId.ORDERED_PHASES.forEach { phase ->
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(phaseTitleRes(phase))) },
+                            onClick = {
+                                showPhaseMenu = false
+                                onDraftChange(draft.copy(phaseId = phase))
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -395,56 +421,61 @@ fun TaskEditorFormDialog(
             }
         }
 
-        Text(
-            text = stringResource(R.string.task_field_priority),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-        ) {
-            listOf(
-                TaskPriority.LOW,
-                TaskPriority.MEDIUM,
-                TaskPriority.HIGH,
-                TaskPriority.CRITICAL,
-            ).forEach { prio ->
-                FilterChip(
-                    selected = draft.priority == prio,
-                    onClick = { onDraftChange(draft.copy(priority = prio)) },
-                    modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
-                    label = { Text(text = stringResource(taskPriorityLabelRes(prio))) },
-                )
+        if (!isHelperMode) {
+            Text(
+                text = stringResource(R.string.task_field_priority),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+            ) {
+                listOf(
+                    TaskPriority.LOW,
+                    TaskPriority.MEDIUM,
+                    TaskPriority.HIGH,
+                    TaskPriority.CRITICAL,
+                ).forEach { prio ->
+                    FilterChip(
+                        selected = draft.priority == prio,
+                        onClick = { onDraftChange(draft.copy(priority = prio)) },
+                        modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
+                        label = { Text(text = stringResource(taskPriorityLabelRes(prio))) },
+                    )
+                }
             }
+
+            TaskDueDateEditorSection(
+                draft = draft,
+                moveDate = moveDate,
+                onOpenManualPicker = { showManualDatePicker = true },
+                onUseMoveSchedule = { onDraftChange(draft.withUseMoveSchedule(moveDate)) },
+                onClearDueDate = { onDraftChange(draft.withClearedDueDate()) },
+            )
+
+            PersonPicker(
+                people = people,
+                selectedPersonId = draft.assignedPersonId,
+                onSelectPersonId = { onDraftChange(draft.copy(assignedPersonId = it)) },
+                onCreatePersonInline = onCreatePersonInline,
+            )
         }
 
-        TaskDueDateEditorSection(
-            draft = draft,
-            moveDate = moveDate,
-            onOpenManualPicker = { showManualDatePicker = true },
-            onUseMoveSchedule = { onDraftChange(draft.withUseMoveSchedule(moveDate)) },
-            onClearDueDate = { onDraftChange(draft.withClearedDueDate()) },
-        )
+        if (!isHelperMode || draft.subtasks.isNotEmpty()) {
+            TaskSubtasksEditorSection(
+                subtasks = draft.subtasks,
+                newSubtaskInput = draft.newSubtaskInput,
+                canAddOrRemove = !isHelperMode,
+                onNewSubtaskInputChange = {
+                    onDraftChange(draft.copy(newSubtaskInput = it.take(Subtask.MAX_TITLE_LENGTH)))
+                },
+                onAddSubtask = { onDraftChange(draft.withAddedSubtask()) },
+                onToggleSubtask = { id -> onDraftChange(draft.withToggledSubtask(id)) },
+                onRemoveSubtask = { id -> onDraftChange(draft.withRemovedSubtask(id)) },
+            )
+        }
 
-        PersonPicker(
-            people = people,
-            selectedPersonId = draft.assignedPersonId,
-            onSelectPersonId = { onDraftChange(draft.copy(assignedPersonId = it)) },
-            onCreatePersonInline = onCreatePersonInline,
-        )
-
-        TaskSubtasksEditorSection(
-            subtasks = draft.subtasks,
-            newSubtaskInput = draft.newSubtaskInput,
-            onNewSubtaskInputChange = {
-                onDraftChange(draft.copy(newSubtaskInput = it.take(Subtask.MAX_TITLE_LENGTH)))
-            },
-            onAddSubtask = { onDraftChange(draft.withAddedSubtask()) },
-            onToggleSubtask = { id -> onDraftChange(draft.withToggledSubtask(id)) },
-            onRemoveSubtask = { id -> onDraftChange(draft.withRemovedSubtask(id)) },
-        )
-
-        if (draft.isEditMode && onDeleteTask != null) {
+        if (!isHelperMode && draft.isEditMode && onDeleteTask != null) {
             Button(
                 onClick = onDeleteTask,
                 colors = ButtonDefaults.buttonColors(
@@ -549,6 +580,7 @@ private fun TaskDueDateEditorSection(
 private fun TaskSubtasksEditorSection(
     subtasks: List<Subtask>,
     newSubtaskInput: String,
+    canAddOrRemove: Boolean = true,
     onNewSubtaskInputChange: (String) -> Unit,
     onAddSubtask: () -> Unit,
     onToggleSubtask: (String) -> Unit,
@@ -559,26 +591,28 @@ private fun TaskSubtasksEditorSection(
             text = stringResource(R.string.task_subtasks_heading),
             style = MaterialTheme.typography.titleMedium,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = newSubtaskInput,
-                onValueChange = onNewSubtaskInputChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = SmoothMovesTargets.tier2),
-                singleLine = true,
-                label = { Text(text = stringResource(R.string.task_new_subtask_label)) },
-            )
-            Button(
-                onClick = onAddSubtask,
-                enabled = newSubtaskInput.isNotBlank(),
-                modifier = Modifier.heightIn(min = SmoothMovesTargets.tier2),
+        if (canAddOrRemove) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = stringResource(R.string.action_add_subtask))
+                OutlinedTextField(
+                    value = newSubtaskInput,
+                    onValueChange = onNewSubtaskInputChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    singleLine = true,
+                    label = { Text(text = stringResource(R.string.task_new_subtask_label)) },
+                )
+                Button(
+                    onClick = onAddSubtask,
+                    enabled = newSubtaskInput.isNotBlank(),
+                    modifier = Modifier.heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    Text(text = stringResource(R.string.action_add_subtask))
+                }
             }
         }
 
@@ -612,17 +646,19 @@ private fun TaskSubtasksEditorSection(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
-                    onClick = { onRemoveSubtask(st.id) },
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = SmoothMovesTargets.floor,
-                        minHeight = SmoothMovesTargets.floor,
-                    ),
-                ) {
-                    Icon(
-                        painter = painterResource(SmoothMovesIcons.Delete),
-                        contentDescription = stringResource(R.string.action_remove_subtask, st.title),
-                    )
+                if (canAddOrRemove) {
+                    IconButton(
+                        onClick = { onRemoveSubtask(st.id) },
+                        modifier = Modifier.defaultMinSize(
+                            minWidth = SmoothMovesTargets.floor,
+                            minHeight = SmoothMovesTargets.floor,
+                        ),
+                    ) {
+                        Icon(
+                            painter = painterResource(SmoothMovesIcons.Delete),
+                            contentDescription = stringResource(R.string.action_remove_subtask, st.title),
+                        )
+                    }
                 }
             }
         }

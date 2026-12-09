@@ -11,6 +11,7 @@ import com.smoothmoves.app.data.repo.BoxRepository
 import com.smoothmoves.app.data.repo.NewPreparedBoxSpec
 import com.smoothmoves.app.data.repo.SnapshotMetadataSink
 import com.smoothmoves.app.domain.model.ActivityEntry
+import com.smoothmoves.app.domain.model.ActivityKind
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.rules.BoxStatus
@@ -231,6 +232,30 @@ class FirestoreBoxRepository(
         }
     }
 
+    override fun recordMoveDateChangedActivity(
+        moveId: String,
+        activityEntryId: String,
+        previousMoveDate: String?,
+        newMoveDate: String?,
+        actorUid: String,
+    ) {
+        if (previousMoveDate == newMoveDate) return
+        val db = provider.dbOrNull() ?: return
+        val data = HashMap<String, Any?>(provenanceOnCreate(actorUid)).apply {
+            put("kind", ActivityKind.MOVE_DATE_CHANGED.toStorage())
+            put("previousMoveDate", previousMoveDate)
+            put("newMoveDate", newMoveDate)
+            put("at", FieldValue.serverTimestamp())
+            put("by", actorUid)
+        }
+        with(provider) {
+            db.collection("moves").document(moveId)
+                .collection("activity").document(activityEntryId)
+                .set(data)
+                .reportWriteFailure("recordMoveDateChangedActivity")
+        }
+    }
+
     override fun markBoxesPrintedBatch(
         moveId: String,
         boxIds: List<String>,
@@ -323,6 +348,7 @@ class FirestoreBoxRepository(
         source: ActivitySource,
         actorUid: String,
     ): Map<String, Any?> = HashMap<String, Any?>(provenanceOnCreate(actorUid)).apply {
+        put("kind", ActivityKind.BOX_STATUS.toStorage())
         put("boxId", boxId)
         put("boxLabel", boxLabel)
         put("fromStatus", fromStatus?.toStorage())

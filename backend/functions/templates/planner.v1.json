@@ -987,42 +987,48 @@
    "systemKey": "kitchen",
    "name": "Kitchen",
    "kind": "ROOM",
-   "color": "ORANGE"
+   "color": "ORANGE",
+   "icon": "kitchen"
   },
   {
    "id": "spc-living_room",
    "systemKey": "living_room",
    "name": "Living Room",
    "kind": "ROOM",
-   "color": "BLUE"
+   "color": "BLUE",
+   "icon": "living_room"
   },
   {
    "id": "spc-bedroom",
    "systemKey": "bedroom",
    "name": "Bedroom",
    "kind": "ROOM",
-   "color": "PURPLE"
+   "color": "PURPLE",
+   "icon": "bedroom"
   },
   {
    "id": "spc-bathroom",
    "systemKey": "bathroom",
    "name": "Bathroom",
    "kind": "ROOM",
-   "color": "TEAL"
+   "color": "TEAL",
+   "icon": "bathroom"
   },
   {
    "id": "spc-garage",
    "systemKey": "garage",
    "name": "Garage",
    "kind": "STORAGE",
-   "color": "SLATE"
+   "color": "SLATE",
+   "icon": "garage"
   },
   {
    "id": "spc-basement",
    "systemKey": "basement",
    "name": "Basement",
    "kind": "STORAGE",
-   "color": "SLATE"
+   "color": "SLATE",
+   "icon": "basement"
   }
  ]
 }

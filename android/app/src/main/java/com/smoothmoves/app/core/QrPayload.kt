@@ -2,13 +2,14 @@ package com.smoothmoves.app.core
 
 object QrPayload {
     const val PREFIX = "SM1-"
-    private val PAYLOAD_REGEX = Regex("^SM1-[0-9A-HJKMNP-TV-Z]{8}$")
+    private val PAYLOAD_REGEX = Regex("^SM1-[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$")
 
     fun format(shortCode: String): String {
-        require(Codes.isValidShortCode(shortCode)) {
-            "Invalid canonical short code for QR payload"
+        val canonical = Codes.normaliseBoxCode(shortCode)
+        require(canonical != null && Codes.isValidShortCode(canonical)) {
+            "Invalid canonical short code for QR payload: $shortCode"
         }
-        return "$PREFIX$shortCode"
+        return "$PREFIX$canonical"
     }
 
     fun parse(raw: String?): String? {

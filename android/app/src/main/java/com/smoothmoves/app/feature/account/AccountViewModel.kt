@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.smoothmoves.app.R
 import com.smoothmoves.app.core.AppResult
+import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.data.session.AuthRepository
 import com.smoothmoves.app.data.session.AuthState
 import com.smoothmoves.app.data.session.FunctionError
@@ -24,12 +25,15 @@ import kotlinx.coroutines.launch
 data class AccountUiState(
     val email: String? = null,
     val editedDisplayName: String = "",
+    val editedInitials: String = "",
     val usesPasswordProvider: Boolean = true,
     val isOnline: Boolean = true,
     val isSubmitting: Boolean = false,
     val showDeleteDialog: Boolean = false,
     val reauthPassword: String = "",
+    val isReauthPasswordVisible: Boolean = false,
     @param:StringRes val nameErrorRes: Int? = null,
+    @param:StringRes val initialsErrorRes: Int? = null,
     @param:StringRes val messageRes: Int? = null,
     val isErrorMessage: Boolean = false,
 )
@@ -44,10 +48,13 @@ class AccountViewModel(
 
     private data class Draft(
         val editedName: String? = null,
+        val editedInitials: String? = null,
         val isSubmitting: Boolean = false,
         val showDeleteDialog: Boolean = false,
         val reauthPassword: String = "",
+        val isReauthPasswordVisible: Boolean = false,
         val nameErrorRes: Int? = null,
+        val initialsErrorRes: Int? = null,
         val messageRes: Int? = null,
         val isErrorMessage: Boolean = false,
     )
@@ -60,15 +67,19 @@ class AccountViewModel(
         draft,
     ) { authState, online, form ->
         val user = (authState as? AuthState.SignedIn)?.user
+        val defaultInitials = user?.initials ?: Codes.deriveInitials(user?.displayName.orEmpty())
         AccountUiState(
             email = user?.email,
             editedDisplayName = form.editedName ?: user?.displayName.orEmpty(),
+            editedInitials = form.editedInitials ?: defaultInitials,
             usesPasswordProvider = user?.usesPasswordProvider ?: false,
             isOnline = online,
             isSubmitting = form.isSubmitting,
             showDeleteDialog = form.showDeleteDialog,
             reauthPassword = form.reauthPassword,
+            isReauthPasswordVisible = form.isReauthPasswordVisible,
             nameErrorRes = form.nameErrorRes,
+            initialsErrorRes = form.initialsErrorRes,
             messageRes = form.messageRes,
             isErrorMessage = form.isErrorMessage,
         )
@@ -82,22 +93,37 @@ class AccountViewModel(
         draft.update { it.copy(editedName = value, nameErrorRes = null, messageRes = null) }
     }
 
+    fun onInitialsChange(value: String) {
+        val cleaned = value.uppercase().filter { it in 'A'..'Z' }.take(Codes.MAX_INITIALS_LENGTH)
+        draft.update { it.copy(editedInitials = cleaned, initialsErrorRes = null, messageRes = null) }
+    }
+
+    fun toggleReauthPasswordVisibility() {
+        draft.update { it.copy(isReauthPasswordVisible = !it.isReauthPasswordVisible) }
+    }
+
     fun saveDisplayName() {
         val current = uiState.value
         if (current.isSubmitting) return
         val trimmed = current.editedDisplayName.trim()
-        if (trimmed.length !in 1..60) {
-            draft.update { it.copy(nameErrorRes = R.string.error_name_required) }
+        val cleanInitials = Codes.normaliseInitials(
+            current.editedInitials.ifBlank { Codes.deriveInitials(trimmed) },
+        )
+        val nameErr = if (trimmed.length !in 1..60) R.string.error_name_required else null
+        val initialsErr = if (cleanInitials == null) R.string.error_initials_letters_only else null
+        if (nameErr != null || initialsErr != null) {
+            draft.update { it.copy(nameErrorRes = nameErr, initialsErrorRes = initialsErr) }
             return
         }
         draft.update { it.copy(isSubmitting = true, messageRes = null) }
         viewModelScope.launch {
-            when (val res = functionsClient.updateDisplayName(trimmed)) {
+            when (val res = functionsClient.updateDisplayName(trimmed, cleanInitials)) {
                 is AppResult.Success -> {
                     draft.update {
                         it.copy(
                             isSubmitting = false,
                             editedName = trimmed,
+                            editedInitials = cleanInitials,
                             messageRes = R.string.account_name_saved,
                             isErrorMessage = false,
                         )

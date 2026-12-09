@@ -26,7 +26,10 @@ import com.smoothmoves.app.data.session.CreatedMovePayload
 import com.smoothmoves.app.data.session.DevPassGateway
 import com.smoothmoves.app.data.session.FunctionError
 import com.smoothmoves.app.data.session.FunctionsClient
+import com.smoothmoves.app.data.session.InspectedJoinCode
 import com.smoothmoves.app.data.session.NetworkMonitor
+import com.smoothmoves.app.data.session.RosterManageAction
+import com.smoothmoves.app.data.session.RosterSlotSpec
 import com.smoothmoves.app.data.session.SessionStore
 import com.smoothmoves.app.data.session.VariantEnvironment
 import com.smoothmoves.app.domain.model.ActivityEntry
@@ -37,11 +40,14 @@ import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.DueSource
 import com.smoothmoves.app.domain.model.Expense
 import com.smoothmoves.app.domain.model.JoinCodeInfo
+import com.smoothmoves.app.domain.model.JoinCodeType
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRef
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import com.smoothmoves.app.domain.model.PhaseId
+import com.smoothmoves.app.domain.model.RosterMember
 import com.smoothmoves.app.domain.model.Space
 import com.smoothmoves.app.domain.model.SpaceKind
 import com.smoothmoves.app.domain.model.Subtask
@@ -142,14 +148,40 @@ internal object VariantEnvironmentFactory {
         }
 
         val functionsClient = object : FunctionsClient {
-            override suspend fun createMove(name: String, moveDate: String?): AppResult<CreatedMovePayload, FunctionError> =
-                if (sandbox.isActive) sandbox.createMove(name, moveDate) else base.functionsClient.createMove(name, moveDate)
+            override suspend fun createMove(
+                name: String,
+                moveDate: String?,
+                creatorInitials: String?,
+                roster: List<RosterSlotSpec>,
+            ): AppResult<CreatedMovePayload, FunctionError> =
+                if (sandbox.isActive) {
+                    sandbox.createMove(name, moveDate, creatorInitials, roster)
+                } else {
+                    base.functionsClient.createMove(name, moveDate, creatorInitials, roster)
+                }
 
-            override suspend fun joinMove(normalisedCode: String): AppResult<String, FunctionError> =
-                if (sandbox.isActive) sandbox.joinMove(normalisedCode) else base.functionsClient.joinMove(normalisedCode)
+            override suspend fun inspectJoinCode(normalisedCode: String): AppResult<InspectedJoinCode, FunctionError> =
+                if (sandbox.isActive) sandbox.inspectJoinCode(normalisedCode) else base.functionsClient.inspectJoinCode(normalisedCode)
 
-            override suspend fun rotateJoinCode(moveId: String): AppResult<String, FunctionError> =
-                if (sandbox.isActive) sandbox.rotateJoinCode(moveId) else base.functionsClient.rotateJoinCode(moveId)
+            override suspend fun joinMove(normalisedCode: String, rosterId: String?): AppResult<String, FunctionError> =
+                if (sandbox.isActive) sandbox.joinMove(normalisedCode, rosterId) else base.functionsClient.joinMove(normalisedCode, rosterId)
+
+            override suspend fun rotateJoinCode(moveId: String, codeType: JoinCodeType): AppResult<String, FunctionError> =
+                if (sandbox.isActive) sandbox.rotateJoinCode(moveId, codeType) else base.functionsClient.rotateJoinCode(moveId, codeType)
+
+            override suspend fun manageRosterSlot(
+                moveId: String,
+                action: RosterManageAction,
+                rosterId: String?,
+                name: String?,
+                initials: String?,
+                color: ColorKey?,
+            ): AppResult<Unit, FunctionError> =
+                if (sandbox.isActive) {
+                    sandbox.manageRosterSlot(moveId, action, rosterId, name, initials, color)
+                } else {
+                    base.functionsClient.manageRosterSlot(moveId, action, rosterId, name, initials, color)
+                }
 
             override suspend fun removeMember(moveId: String, memberUid: String): AppResult<Unit, FunctionError> =
                 if (sandbox.isActive) AppResult.Success(Unit) else base.functionsClient.removeMember(moveId, memberUid)
@@ -160,8 +192,8 @@ internal object VariantEnvironmentFactory {
             override suspend fun deleteMove(moveId: String): AppResult<Unit, FunctionError> =
                 if (sandbox.isActive) sandbox.deleteMove(moveId) else base.functionsClient.deleteMove(moveId)
 
-            override suspend fun updateDisplayName(name: String): AppResult<Unit, FunctionError> =
-                if (sandbox.isActive) sandbox.updateDisplayName(name) else base.functionsClient.updateDisplayName(name)
+            override suspend fun updateDisplayName(name: String, initials: String?): AppResult<Unit, FunctionError> =
+                if (sandbox.isActive) sandbox.updateDisplayName(name, initials) else base.functionsClient.updateDisplayName(name, initials)
 
             override suspend fun deleteAccount(): AppResult<Unit, FunctionError> {
                 if (sandbox.isActive) {
@@ -206,6 +238,11 @@ internal object VariantEnvironmentFactory {
                 sandbox.isActiveFlow.flatMapLatest { active ->
                     if (active) sandbox.observeMembers(moveId) else base.memberRepository.observeMembers(moveId)
                 }
+
+            override fun observeRoster(moveId: String): Flow<List<RosterMember>> =
+                sandbox.isActiveFlow.flatMapLatest { active ->
+                    if (active) sandbox.observeRoster(moveId) else base.memberRepository.observeRoster(moveId)
+                }
         }
 
         val personRepository = object : PersonRepository {
@@ -214,8 +251,21 @@ internal object VariantEnvironmentFactory {
                     if (active) sandbox.observePeople(moveId) else base.personRepository.observePeople(moveId)
                 }
 
-            override fun createPerson(moveId: String, personId: String, name: String, initials: String, color: ColorKey, linkedUid: String?, actorUid: String) {
-                if (sandbox.isActive) sandbox.createPerson(moveId, personId, name, initials, color, linkedUid, actorUid) else base.personRepository.createPerson(moveId, personId, name, initials, color, linkedUid, actorUid)
+            override fun createPerson(
+                moveId: String,
+                personId: String,
+                name: String,
+                initials: String,
+                color: ColorKey,
+                linkedUid: String?,
+                actorUid: String,
+                roleKind: PersonRoleKind,
+            ) {
+                if (sandbox.isActive) {
+                    sandbox.createPerson(moveId, personId, name, initials, color, linkedUid, actorUid, roleKind)
+                } else {
+                    base.personRepository.createPerson(moveId, personId, name, initials, color, linkedUid, actorUid, roleKind)
+                }
             }
 
             override fun updatePerson(moveId: String, personId: String, updates: PersonUpdates, actorUid: String) {
@@ -237,8 +287,8 @@ internal object VariantEnvironmentFactory {
                     if (active) sandbox.observeSpaces(moveId) else base.spaceRepository.observeSpaces(moveId)
                 }
 
-            override fun createSpace(moveId: String, spaceId: String, name: String, kind: SpaceKind, color: ColorKey, actorUid: String) {
-                if (sandbox.isActive) sandbox.createSpace(moveId, spaceId, name, kind, color, actorUid) else base.spaceRepository.createSpace(moveId, spaceId, name, kind, color, actorUid)
+            override fun createSpace(moveId: String, spaceId: String, name: String, kind: SpaceKind, color: ColorKey, actorUid: String, icon: String) {
+                if (sandbox.isActive) sandbox.createSpace(moveId, spaceId, name, kind, color, actorUid, icon) else base.spaceRepository.createSpace(moveId, spaceId, name, kind, color, actorUid, icon)
             }
 
             override fun updateSpace(moveId: String, spaceId: String, updates: SpaceUpdates, actorUid: String) {
@@ -317,6 +367,20 @@ internal object VariantEnvironmentFactory {
 
             override fun repairBoxStatus(moveId: String, boxId: String, repairedStatus: BoxStatus, actorUid: String) {
                 if (sandbox.isActive) sandbox.repairBoxStatus(moveId, boxId, repairedStatus, actorUid) else base.boxRepository.repairBoxStatus(moveId, boxId, repairedStatus, actorUid)
+            }
+
+            override fun recordMoveDateChangedActivity(
+                moveId: String,
+                activityEntryId: String,
+                previousMoveDate: String?,
+                newMoveDate: String?,
+                actorUid: String,
+            ) {
+                if (sandbox.isActive) {
+                    sandbox.recordMoveDateChangedActivity(moveId, activityEntryId, previousMoveDate, newMoveDate, actorUid)
+                } else {
+                    base.boxRepository.recordMoveDateChangedActivity(moveId, activityEntryId, previousMoveDate, newMoveDate, actorUid)
+                }
             }
 
             override fun markBoxesPrintedBatch(moveId: String, boxIds: List<String>, actorUid: String) {

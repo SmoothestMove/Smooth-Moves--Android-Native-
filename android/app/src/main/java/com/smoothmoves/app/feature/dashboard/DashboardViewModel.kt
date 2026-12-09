@@ -20,9 +20,11 @@ import com.smoothmoves.app.data.repo.SpaceRepository
 import com.smoothmoves.app.data.repo.TaskFieldUpdates
 import com.smoothmoves.app.data.repo.TaskRepository
 import com.smoothmoves.app.domain.model.ActivityEntry
+import com.smoothmoves.app.domain.model.ActivityKind
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
+import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.domain.model.Person
 import com.smoothmoves.app.domain.model.Space
 import com.smoothmoves.app.domain.model.Task
@@ -45,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
@@ -60,7 +63,25 @@ data class DashboardDatesUndo(
     val updatedCount: Int,
 )
 
+sealed interface DashboardCriticalEvent {
+    val key: String
+
+    data class MoveDateChanged(
+        override val key: String,
+        val previousMoveDate: String?,
+        val newMoveDate: String?,
+    ) : DashboardCriticalEvent
+
+    data class OverdueTask(
+        override val key: String,
+        val taskId: String,
+        val title: String,
+        val dueDate: String,
+    ) : DashboardCriticalEvent
+}
+
 data class DashboardUiState(
+    val role: MoveRole = MoveRole.MEMBER,
     val move: Move? = null,
     val today: LocalDate = LocalDate.of(2027, 1, 1),
     val countdown: MoveCountdown = MoveCountdown.Unset,
@@ -77,6 +98,7 @@ data class DashboardUiState(
     val showSpaceBreakdown: Boolean = false,
     val personBreakdown: List<PersonProgressSlice> = emptyList(),
     val spaceBreakdown: List<SpaceProgressSlice> = emptyList(),
+    val criticalEvents: List<DashboardCriticalEvent> = emptyList(),
     val recentActivity: List<ActivityEntry> = emptyList(),
     val membersByUid: Map<String, Member> = emptyMap(),
     val budgetSummary: BudgetSummary = BudgetSummary(
@@ -90,7 +112,10 @@ data class DashboardUiState(
     ),
     val currencyCode: String = Money.DEFAULT_CURRENCY,
     val nextTasks: List<Task> = emptyList(),
-)
+) {
+    val isHelper: Boolean
+        get() = role.isHelper
+}
 
 class DashboardViewModel(
     private val moveId: String,
@@ -103,6 +128,7 @@ class DashboardViewModel(
     spaceRepository: SpaceRepository,
     private val taskRepository: TaskRepository,
     budgetRepository: BudgetRepository,
+    private val role: MoveRole = MoveRole.MEMBER,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -141,8 +167,8 @@ class DashboardViewModel(
         moveRepository.observeMove(moveId),
         memberRepository.observeMembers(moveId),
         taskRepository.observeTasks(moveId),
-        budgetRepository.observeCategories(moveId),
-        budgetRepository.observeExpenses(moveId),
+        if (role.isHelper) flowOf(emptyList()) else budgetRepository.observeCategories(moveId),
+        if (role.isHelper) flowOf(emptyList()) else budgetRepository.observeExpenses(moveId),
     ) { move, members, tasks, categories, expenses ->
         PlanAndBudgetSnapshot(move, members, tasks, categories, expenses)
     }
@@ -152,20 +178,64 @@ class DashboardViewModel(
         planAndBudgetFlow,
         localState,
     ) { roster, planBudget, local ->
+        val boxActivityOnly = roster.activity.filter { it.kind == ActivityKind.BOX_STATUS }
         latestBoxes.value = roster.boxes
         latestTasks.value = planBudget.tasks
-        repairDivergentBoxStatuses(roster.boxes, roster.activity)
+        repairDivergentBoxStatuses(roster.boxes, boxActivityOnly)
 
         val linkedMe = roster.people.firstOrNull { it.linkedUid == currentUid && !it.isArchived }
-        val targetBoxes = if (local.filterMyBoxesOnly && linkedMe != null) {
-            roster.boxes.filter { it.personId == linkedMe.id }
+        val roleScopedBoxes = if (role.isHelper) {
+            roster.boxes.filter { linkedMe != null && it.personId == linkedMe.id }
         } else {
             roster.boxes
         }
-        val effectiveMyBoxesOnly = local.filterMyBoxesOnly && linkedMe != null
+        val roleScopedTasks = if (role.isHelper) {
+            planBudget.tasks.filter { linkedMe != null && it.assignedPersonId == linkedMe.id }
+        } else {
+            planBudget.tasks
+        }
+        val targetBoxes = if (!role.isHelper && local.filterMyBoxesOnly && linkedMe != null) {
+            roleScopedBoxes.filter { it.personId == linkedMe.id }
+        } else {
+            roleScopedBoxes
+        }
+        val effectiveMyBoxesOnly = !role.isHelper && local.filterMyBoxesOnly && linkedMe != null
 
-        val unusedPrepared = roster.boxes.filter { it.status == BoxStatus.PREPARED }
-        val nextTasks = selectDashboardNextTasks(planBudget.tasks, clock)
+        val unusedPrepared = if (role.isHelper) {
+            emptyList()
+        } else {
+            roleScopedBoxes.filter { it.status == BoxStatus.PREPARED }
+        }
+        val nextTasks = selectDashboardNextTasks(roleScopedTasks, clock)
+        val overdueTasks = PlannerViews.groupByDateBucket(roleScopedTasks, clock)[PlannerDateBucket.OVERDUE].orEmpty()
+        val latestMoveDateChange = roster.activity.firstOrNull { it.kind == ActivityKind.MOVE_DATE_CHANGED }
+        val criticalEvents = buildList {
+            if (latestMoveDateChange != null) {
+                add(
+                    DashboardCriticalEvent.MoveDateChanged(
+                        key = "move_date_${latestMoveDateChange.id}",
+                        previousMoveDate = latestMoveDateChange.previousMoveDate,
+                        newMoveDate = latestMoveDateChange.newMoveDate,
+                    ),
+                )
+            }
+            overdueTasks.forEach { task ->
+                add(
+                    DashboardCriticalEvent.OverdueTask(
+                        key = "overdue_${task.id}",
+                        taskId = task.id,
+                        title = task.title,
+                        dueDate = task.dueDate.orEmpty(),
+                    ),
+                )
+            }
+        }
+        val visibleBoxIds = roleScopedBoxes.map { it.id }.toSet()
+        val scopedBoxActivity = if (role.isHelper) {
+            boxActivityOnly.filter { it.boxId in visibleBoxIds || it.by == currentUid }
+        } else {
+            boxActivityOnly
+        }
         val budgetSummary = BudgetState.summarize(
             budgetTotalMinor = planBudget.move?.budgetTotalMinor,
             categories = planBudget.categories,
@@ -173,23 +243,25 @@ class DashboardViewModel(
         )
 
         DashboardUiState(
+            role = role,
             move = planBudget.move,
             today = clock.today(),
             countdown = DateMath.countdown(clock, planBudget.move?.moveDate),
-            totalBoxesCount = roster.boxes.size,
+            totalBoxesCount = roleScopedBoxes.size,
             linkedMePerson = linkedMe,
             filterMyBoxesOnly = effectiveMyBoxesOnly,
             progress = MilestoneProgress.milestoneProgress(targetBoxes),
             unusedPreparedBoxesCount = unusedPrepared.size,
-            showRemoveUnusedConfirm = local.showRemoveUnusedConfirm && unusedPrepared.isNotEmpty(),
+            showRemoveUnusedConfirm = !role.isHelper && local.showRemoveUnusedConfirm && unusedPrepared.isNotEmpty(),
             pendingUnusedLabelsUndo = local.pendingUnusedLabelsUndo,
             pendingDateRecompute = local.pendingDateRecompute,
             pendingDatesUndo = local.pendingDatesUndo,
-            showPersonBreakdown = local.showPersonBreakdown,
+            showPersonBreakdown = !role.isHelper && local.showPersonBreakdown,
             showSpaceBreakdown = local.showSpaceBreakdown,
-            personBreakdown = MilestoneProgress.byPerson(roster.boxes, roster.people),
-            spaceBreakdown = MilestoneProgress.bySpace(roster.boxes, roster.spaces),
-            recentActivity = roster.activity.take(RECENT_ACTIVITY_DISPLAY_LIMIT),
+            personBreakdown = if (role.isHelper) emptyList() else MilestoneProgress.byPerson(roleScopedBoxes, roster.people),
+            spaceBreakdown = MilestoneProgress.bySpace(roleScopedBoxes, roster.spaces),
+            criticalEvents = criticalEvents,
+            recentActivity = scopedBoxActivity.take(RECENT_ACTIVITY_DISPLAY_LIMIT),
             membersByUid = planBudget.members.associateBy { it.uid },
             budgetSummary = budgetSummary,
             currencyCode = planBudget.move?.currency ?: Money.DEFAULT_CURRENCY,
@@ -198,7 +270,7 @@ class DashboardViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = DashboardUiState(),
+        initialValue = DashboardUiState(role = role),
     )
 
     private fun repairDivergentBoxStatuses(
@@ -286,7 +358,18 @@ class DashboardViewModel(
     }
 
     fun onMoveDateSelected(newMoveDate: String?) {
+        if (role.isHelper) return
+        val previousMoveDate = uiState.value.move?.moveDate
         moveRepository.updateMoveDate(moveId = moveId, moveDate = newMoveDate, actorUid = currentUid)
+        if (previousMoveDate != newMoveDate) {
+            boxRepository.recordMoveDateChangedActivity(
+                moveId = moveId,
+                activityEntryId = Ids.newId(),
+                previousMoveDate = previousMoveDate,
+                newMoveDate = newMoveDate,
+                actorUid = currentUid,
+            )
+        }
         val recompute = PlannerDates.recompute(latestTasks.value, newMoveDate)
         if (recompute.changedCount > 0) {
             localState.update {
@@ -376,7 +459,7 @@ class DashboardViewModel(
         private const val KEY_SHOW_BY_PERSON = "dashboard_show_by_person"
         private const val KEY_SHOW_BY_SPACE = "dashboard_show_by_space"
         private const val RECENT_ACTIVITY_QUERY_LIMIT = 50
-        private const val RECENT_ACTIVITY_DISPLAY_LIMIT = 10
+        internal const val RECENT_ACTIVITY_DISPLAY_LIMIT = 5
         private const val UPCOMING_DUE_LIMIT = 3
 
         internal fun selectDashboardNextTasks(
@@ -405,6 +488,7 @@ class DashboardViewModel(
             spaceRepository: SpaceRepository,
             taskRepository: TaskRepository,
             budgetRepository: BudgetRepository,
+            role: MoveRole = MoveRole.MEMBER,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -419,6 +503,7 @@ class DashboardViewModel(
                     spaceRepository = spaceRepository,
                     taskRepository = taskRepository,
                     budgetRepository = budgetRepository,
+                    role = role,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

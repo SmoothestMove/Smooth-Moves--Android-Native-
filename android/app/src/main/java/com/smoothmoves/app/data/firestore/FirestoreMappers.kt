@@ -4,6 +4,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
 import com.google.firebase.firestore.FieldValue
 import com.smoothmoves.app.domain.model.ActivityEntry
+import com.smoothmoves.app.domain.model.ActivityKind
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.model.Category
@@ -16,9 +17,12 @@ import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRef
 import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import com.smoothmoves.app.domain.model.PhaseId
 import com.smoothmoves.app.domain.model.Provenance
+import com.smoothmoves.app.domain.model.RosterMember
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import com.smoothmoves.app.domain.model.Subtask
 import com.smoothmoves.app.domain.model.Task
@@ -85,11 +89,18 @@ internal object FirestoreMappers {
     }
 
     fun toJoinCodeInfo(doc: DocumentSnapshot): JoinCodeInfo? {
-        val code = doc.getString("code") ?: return null
+        val helperCode = doc.getString("helperCode") ?: doc.getString("code") ?: return null
+        val helperExp = doc.estimatedInstant("helperCodeExpiresAt") ?: doc.estimatedInstant("expiresAt")
+        val memberCode = doc.getString("memberCode")
+        val memberExp = doc.estimatedInstant("memberCodeExpiresAt")
         return JoinCodeInfo(
-            code = code,
-            expiresAt = doc.estimatedInstant("expiresAt"),
+            code = helperCode,
+            expiresAt = helperExp,
             createdAt = doc.estimatedInstant("createdAt"),
+            memberCode = memberCode,
+            memberCodeExpiresAt = memberExp,
+            helperCode = helperCode,
+            helperCodeExpiresAt = helperExp,
         )
     }
 
@@ -101,6 +112,23 @@ internal object FirestoreMappers {
             displayName = displayName,
             joinedAt = doc.estimatedInstant("joinedAt"),
             linkedPersonId = doc.getString("linkedPersonId"),
+            initials = doc.getString("initials") ?: Person.deriveInitials(displayName),
+        )
+    }
+
+    fun toRosterMember(doc: DocumentSnapshot): RosterMember? {
+        val name = doc.getString("name") ?: return null
+        val personId = doc.getString("personId") ?: return null
+        val provenance = doc.readProvenance() ?: return null
+        return RosterMember(
+            id = doc.id,
+            name = name,
+            initials = doc.getString("initials") ?: Person.deriveInitials(name),
+            color = ColorKey.fromStorage(doc.getString("color")),
+            personId = personId,
+            claimedByUid = doc.getString("claimedByUid"),
+            claimedAt = doc.estimatedInstant("claimedAt"),
+            provenance = provenance,
         )
     }
 
@@ -116,6 +144,7 @@ internal object FirestoreMappers {
             linkedUid = doc.getString("linkedUid"),
             archivedAt = doc.estimatedInstant("archivedAt"),
             provenance = provenance,
+            roleKind = PersonRoleKind.fromStorage(doc.getString("roleKind")),
         )
     }
 
@@ -129,6 +158,7 @@ internal object FirestoreMappers {
             color = ColorKey.fromStorage(doc.getString("color")),
             archivedAt = doc.estimatedInstant("archivedAt"),
             provenance = provenance,
+            icon = SpaceIcon.fromStorage(doc.getString("icon")).storageKey,
         )
     }
 
@@ -155,11 +185,28 @@ internal object FirestoreMappers {
     }
 
     fun toActivityEntry(doc: DocumentSnapshot): ActivityEntry? {
+        val by = doc.getString("by") ?: return null
+        val provenance = doc.readProvenance() ?: return null
+        val kind = ActivityKind.fromStorage(doc.getString("kind"))
+        if (kind == ActivityKind.MOVE_DATE_CHANGED) {
+            return ActivityEntry(
+                id = doc.id,
+                boxId = "",
+                boxLabel = "",
+                fromStatus = null,
+                toStatus = BoxStatus.UNKNOWN,
+                source = ActivitySource.TAP,
+                at = doc.estimatedInstant("at"),
+                by = by,
+                provenance = provenance,
+                kind = ActivityKind.MOVE_DATE_CHANGED,
+                previousMoveDate = doc.getString("previousMoveDate"),
+                newMoveDate = doc.getString("newMoveDate"),
+            )
+        }
         val boxId = doc.getString("boxId") ?: return null
         val boxLabel = doc.getString("boxLabel") ?: return null
         val toStatusRaw = doc.getString("toStatus") ?: return null
-        val by = doc.getString("by") ?: return null
-        val provenance = doc.readProvenance() ?: return null
         val fromRaw = doc.getString("fromStatus")
         return ActivityEntry(
             id = doc.id,
@@ -171,6 +218,7 @@ internal object FirestoreMappers {
             at = doc.estimatedInstant("at"),
             by = by,
             provenance = provenance,
+            kind = ActivityKind.BOX_STATUS,
         )
     }
 

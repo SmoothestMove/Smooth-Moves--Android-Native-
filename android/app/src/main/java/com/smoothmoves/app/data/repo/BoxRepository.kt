@@ -70,6 +70,14 @@ interface BoxRepository {
         actorUid: String,
     )
 
+    fun recordMoveDateChangedActivity(
+        moveId: String,
+        activityEntryId: String,
+        previousMoveDate: String?,
+        newMoveDate: String?,
+        actorUid: String,
+    ) = Unit
+
     fun repairBoxStatus(
         moveId: String,
         boxId: String,

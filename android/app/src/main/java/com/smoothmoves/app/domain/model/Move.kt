@@ -32,4 +32,8 @@ data class JoinCodeInfo(
     val code: String,
     val expiresAt: Instant?,
     val createdAt: Instant?,
+    val memberCode: String? = code,
+    val memberCodeExpiresAt: Instant? = expiresAt,
+    val helperCode: String = code,
+    val helperCodeExpiresAt: Instant? = expiresAt,
 )

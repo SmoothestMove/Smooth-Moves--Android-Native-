@@ -48,14 +48,18 @@ import com.smoothmoves.app.domain.rules.BoxStatus
 import com.smoothmoves.app.domain.rules.StatusRules
 import com.smoothmoves.app.ui.components.CenteredScreenPane
 import com.smoothmoves.app.ui.components.EmptyStateSection
+import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.PersonPicker
 import com.smoothmoves.app.ui.components.PrimaryActionButton
 import com.smoothmoves.app.ui.components.QrCodeImage
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SemanticBanner
+import com.smoothmoves.app.ui.components.SpaceColorBadge
 import com.smoothmoves.app.ui.components.SpacePicker
 import com.smoothmoves.app.ui.components.StatusChip
 import com.smoothmoves.app.ui.components.boxStatusLabelRes
+import com.smoothmoves.app.ui.components.personDisplayName
+import com.smoothmoves.app.ui.components.spaceDisplayName
 import com.smoothmoves.app.ui.theme.SmoothMovesIcons
 import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
 import com.smoothmoves.app.ui.theme.SmoothMovesTargets
@@ -105,7 +109,7 @@ fun BoxDetailScreen(
     onSelectPerson: (String?) -> Unit,
     onSelectSpace: (String?) -> Unit,
     onCreatePersonInline: (String, String, ColorKey, Boolean) -> String,
-    onCreateSpaceInline: (String, SpaceKind, ColorKey) -> String,
+    onCreateSpaceInline: (String, SpaceKind, ColorKey, String) -> String,
     onNewItemInputChange: (String) -> Unit,
     onAddItem: () -> Unit,
     onRemoveItemAt: (Int) -> Unit,
@@ -210,67 +214,126 @@ fun BoxDetailScreen(
                     }
                 }
 
-                SectionCard {
-                    OutlinedTextField(
-                        value = state.editedName,
-                        onValueChange = onNameChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = SmoothMovesTargets.tier2),
-                        label = { Text(text = stringResource(R.string.box_field_name)) },
-                        singleLine = true,
+                if (state.isHelper) {
+                    SectionCard {
+                        val displayTitle = box.name.ifBlank {
+                            stringResource(R.string.box_unnamed_label, box.formattedShortCode)
+                        }
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        if (box.notes.isNotBlank()) {
+                            Text(
+                                text = box.notes,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val assignedPerson = box.personId?.let { id -> state.people.firstOrNull { it.id == id } }
+                        val destinationSpace = box.destinationSpaceId?.let { id -> state.spaces.firstOrNull { it.id == id } }
+                        assignedPerson?.let { p ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PersonColorAvatar(initials = p.initials, colorKey = p.color)
+                                Text(text = personDisplayName(p), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        destinationSpace?.let { s ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SpaceColorBadge(
+                                    iconRes = SmoothMovesIcons.forSpaceIcon(s.icon),
+                                    colorKey = s.color,
+                                )
+                                Text(text = spaceDisplayName(s), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+
+                    if (box.items.isNotEmpty()) {
+                        SectionCard {
+                            Text(
+                                text = stringResource(R.string.box_items_heading),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            box.items.forEach { itemText ->
+                                Text(
+                                    text = itemText,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                        }
+                    }
+
+                    BoxHistoryCard(state = state)
+                } else {
+                    SectionCard {
+                        OutlinedTextField(
+                            value = state.editedName,
+                            onValueChange = onNameChange,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SmoothMovesTargets.tier2),
+                            label = { Text(text = stringResource(R.string.box_field_name)) },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = state.editedNotes,
+                            onValueChange = onNotesChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(text = stringResource(R.string.box_field_notes)) },
+                        )
+                        Button(
+                            onClick = onSaveDetails,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SmoothMovesTargets.tier2),
+                        ) {
+                            Text(text = stringResource(R.string.box_save_details))
+                        }
+
+                        PersonPicker(
+                            people = state.people,
+                            selectedPersonId = box.personId,
+                            onSelectPersonId = onSelectPerson,
+                            onCreatePersonInline = onCreatePersonInline,
+                        )
+
+                        SpacePicker(
+                            spaces = state.spaces,
+                            selectedSpaceId = box.destinationSpaceId,
+                            onSelectSpaceId = onSelectSpace,
+                            onCreateSpaceInline = onCreateSpaceInline,
+                        )
+                    }
+
+                    BoxItemsCard(
+                        items = box.items,
+                        newItemInput = state.newItemInput,
+                        onNewItemInputChange = onNewItemInputChange,
+                        onAddItem = onAddItem,
+                        onRemoveItemAt = onRemoveItemAt,
                     )
-                    OutlinedTextField(
-                        value = state.editedNotes,
-                        onValueChange = onNotesChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(text = stringResource(R.string.box_field_notes)) },
-                    )
+
+                    BoxHistoryCard(state = state)
+
                     Button(
-                        onClick = onSaveDetails,
+                        onClick = onDeleteBox,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = SmoothMovesTargets.tier2),
                     ) {
-                        Text(text = stringResource(R.string.box_save_details))
+                        Text(text = stringResource(R.string.action_delete_box))
                     }
-
-                    PersonPicker(
-                        people = state.people,
-                        selectedPersonId = box.personId,
-                        onSelectPersonId = onSelectPerson,
-                        onCreatePersonInline = onCreatePersonInline,
-                    )
-
-                    SpacePicker(
-                        spaces = state.spaces,
-                        selectedSpaceId = box.destinationSpaceId,
-                        onSelectSpaceId = onSelectSpace,
-                        onCreateSpaceInline = onCreateSpaceInline,
-                    )
-                }
-
-                BoxItemsCard(
-                    items = box.items,
-                    newItemInput = state.newItemInput,
-                    onNewItemInputChange = onNewItemInputChange,
-                    onAddItem = onAddItem,
-                    onRemoveItemAt = onRemoveItemAt,
-                )
-
-                BoxHistoryCard(state = state)
-
-                Button(
-                    onClick = onDeleteBox,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = SmoothMovesTargets.tier2),
-                ) {
-                    Text(text = stringResource(R.string.action_delete_box))
                 }
             }
         }

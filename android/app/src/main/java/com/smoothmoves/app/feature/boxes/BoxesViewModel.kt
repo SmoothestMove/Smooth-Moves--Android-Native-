@@ -15,6 +15,7 @@ import com.smoothmoves.app.data.repo.PersonRepository
 import com.smoothmoves.app.data.repo.SpaceRepository
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
+import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.domain.model.Person
 import com.smoothmoves.app.domain.model.Space
 import com.smoothmoves.app.domain.rules.BoxStatus
@@ -77,6 +78,7 @@ data class BoxRowItem(
 )
 
 data class BoxesUiState(
+    val role: MoveRole = MoveRole.MEMBER,
     val allBoxesCount: Int = 0,
     val visibleBoxes: List<BoxRowItem> = emptyList(),
     val people: List<Person> = emptyList(),
@@ -93,6 +95,9 @@ data class BoxesUiState(
     val unnamedBoxNameInput: String = "",
     val pendingUndo: BoxesUndoAction? = null,
 ) {
+    val isHelper: Boolean
+        get() = role.isHelper
+
     val hasActiveFilters: Boolean
         get() = searchQuery.isNotBlank() ||
             statusFilter != null ||
@@ -107,6 +112,7 @@ class BoxesViewModel(
     personRepository: PersonRepository,
     spaceRepository: SpaceRepository,
     private val onOpenBox: (String) -> Unit,
+    private val role: MoveRole = MoveRole.MEMBER,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -148,17 +154,23 @@ class BoxesViewModel(
         latestAllBoxes.value = boxes
         val peopleById = people.associateBy { it.id }
         val spacesById = spaces.associateBy { it.id }
+        val linkedMe = people.firstOrNull { it.linkedUid == currentUid }
+        val roleScopedBoxes = if (role.isHelper) {
+            boxes.filter { linkedMe != null && it.personId == linkedMe.id }
+        } else {
+            boxes
+        }
 
         val queryTrimmed = f.searchQuery.trim().lowercase()
         val queryCodeClean = f.searchQuery.uppercase().replace("-", "").replace(" ", "")
 
-        val filtered = boxes.filter { box ->
+        val filtered = roleScopedBoxes.filter { box ->
             val matchesQuery = queryTrimmed.isEmpty() ||
                 box.name.lowercase().contains(queryTrimmed) ||
-                box.shortCode.contains(queryCodeClean) ||
+                box.shortCode.replace("-", "").contains(queryCodeClean) ||
                 box.formattedShortCode.lowercase().contains(queryTrimmed)
             val matchesStatus = f.statusFilter == null || box.status == f.statusFilter
-            val matchesPerson = f.personFilterId == null || box.personId == f.personFilterId
+            val matchesPerson = role.isHelper || f.personFilterId == null || box.personId == f.personFilterId
             val matchesSpace = f.spaceFilterId == null || box.destinationSpaceId == f.spaceFilterId
             matchesQuery && matchesStatus && matchesPerson && matchesSpace
         }
@@ -183,7 +195,8 @@ class BoxesViewModel(
         }
 
         BoxesUiState(
-            allBoxesCount = boxes.size,
+            role = role,
+            allBoxesCount = roleScopedBoxes.size,
             visibleBoxes = rows,
             people = people,
             spaces = spaces,
@@ -202,7 +215,7 @@ class BoxesViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = BoxesUiState(),
+        initialValue = BoxesUiState(role = role),
     )
 
     fun onSearchQueryChange(query: String) {
@@ -328,6 +341,7 @@ class BoxesViewModel(
     }
 
     fun deleteBox(box: Box) {
+        if (role.isHelper) return
         boxRepository.deleteBox(moveId = moveId, boxId = box.id)
         filterState.update {
             it.copy(
@@ -384,6 +398,7 @@ class BoxesViewModel(
             personRepository: PersonRepository,
             spaceRepository: SpaceRepository,
             onOpenBox: (String) -> Unit,
+            role: MoveRole = MoveRole.MEMBER,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -394,6 +409,7 @@ class BoxesViewModel(
                     personRepository = personRepository,
                     spaceRepository = spaceRepository,
                     onOpenBox = onOpenBox,
+                    role = role,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

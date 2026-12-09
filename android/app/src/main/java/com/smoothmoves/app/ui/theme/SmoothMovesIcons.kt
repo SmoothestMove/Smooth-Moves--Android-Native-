@@ -2,6 +2,7 @@ package com.smoothmoves.app.ui.theme
 
 import androidx.annotation.DrawableRes
 import com.smoothmoves.app.R
+import com.smoothmoves.app.domain.model.SpaceIcon
 
 object SmoothMovesIcons {
     @DrawableRes val Home: Int = R.drawable.ic_home
@@ -39,6 +40,48 @@ object SmoothMovesIcons {
     @DrawableRes val Settings: Int = R.drawable.ic_settings
     @DrawableRes val Flashlight: Int = R.drawable.ic_flashlight
     @DrawableRes val Lock: Int = R.drawable.ic_lock
+    @DrawableRes val GoogleLogo: Int = R.drawable.ic_google_logo
+    @DrawableRes val Visibility: Int = R.drawable.ic_visibility
+    @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off
+
+    @DrawableRes val SpaceKitchen: Int = R.drawable.ic_space_kitchen
+    @DrawableRes val SpaceLivingRoom: Int = R.drawable.ic_space_living_room
+    @DrawableRes val SpaceBedroom: Int = R.drawable.ic_space_bedroom
+    @DrawableRes val SpaceBathroom: Int = R.drawable.ic_space_bathroom
+    @DrawableRes val SpaceGarage: Int = R.drawable.ic_space_garage
+    @DrawableRes val SpaceBasement: Int = R.drawable.ic_space_basement
+    @DrawableRes val SpaceDiningRoom: Int = R.drawable.ic_space_dining_room
+    @DrawableRes val SpaceOffice: Int = R.drawable.ic_space_office
+    @DrawableRes val SpaceLaundry: Int = R.drawable.ic_space_laundry
+    @DrawableRes val SpaceCloset: Int = R.drawable.ic_space_closet
+    @DrawableRes val SpaceAttic: Int = R.drawable.ic_space_attic
+    @DrawableRes val SpacePatio: Int = R.drawable.ic_space_patio
+    @DrawableRes val SpaceNursery: Int = R.drawable.ic_space_nursery
+    @DrawableRes val SpaceGym: Int = R.drawable.ic_space_gym
+    @DrawableRes val SpaceStorage: Int = R.drawable.ic_space_storage
+
+    @DrawableRes
+    fun forSpaceIcon(iconKey: String?): Int = forSpaceIcon(SpaceIcon.fromStorage(iconKey))
+
+    @DrawableRes
+    fun forSpaceIcon(icon: SpaceIcon): Int = when (icon) {
+        SpaceIcon.KITCHEN -> SpaceKitchen
+        SpaceIcon.LIVING_ROOM -> SpaceLivingRoom
+        SpaceIcon.BEDROOM -> SpaceBedroom
+        SpaceIcon.BATHROOM -> SpaceBathroom
+        SpaceIcon.GARAGE -> SpaceGarage
+        SpaceIcon.BASEMENT -> SpaceBasement
+        SpaceIcon.DINING_ROOM -> SpaceDiningRoom
+        SpaceIcon.OFFICE -> SpaceOffice
+        SpaceIcon.LAUNDRY -> SpaceLaundry
+        SpaceIcon.CLOSET -> SpaceCloset
+        SpaceIcon.ATTIC -> SpaceAttic
+        SpaceIcon.PATIO -> SpacePatio
+        SpaceIcon.NURSERY -> SpaceNursery
+        SpaceIcon.GYM -> SpaceGym
+        SpaceIcon.STORAGE -> SpaceStorage
+        SpaceIcon.OTHER_ROOM -> Room
+    }
 
     val allIcons: List<Int> = listOf(
         Home,
@@ -72,5 +115,23 @@ object SmoothMovesIcons {
         Settings,
         Flashlight,
         Lock,
+        GoogleLogo,
+        Visibility,
+        VisibilityOff,
+        SpaceKitchen,
+        SpaceLivingRoom,
+        SpaceBedroom,
+        SpaceBathroom,
+        SpaceGarage,
+        SpaceBasement,
+        SpaceDiningRoom,
+        SpaceOffice,
+        SpaceLaundry,
+        SpaceCloset,
+        SpaceAttic,
+        SpacePatio,
+        SpaceNursery,
+        SpaceGym,
+        SpaceStorage,
     )
 }

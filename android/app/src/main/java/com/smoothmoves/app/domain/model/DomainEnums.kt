@@ -5,11 +5,18 @@ import java.util.Locale
 enum class MoveRole {
     OWNER,
     MEMBER,
+    HELPER,
     UNKNOWN,
     ;
 
     val isStorable: Boolean
         get() = this != UNKNOWN
+
+    val isFullMember: Boolean
+        get() = this == OWNER || this == MEMBER
+
+    val isHelper: Boolean
+        get() = this == HELPER
 
     fun toStorage(): String {
         require(isStorable) { "Cannot write UNKNOWN MoveRole to storage" }
@@ -20,6 +27,124 @@ enum class MoveRole {
         fun fromStorage(raw: String?): MoveRole {
             val normalized = raw?.trim()?.uppercase(Locale.ROOT) ?: return UNKNOWN
             return entries.firstOrNull { it != UNKNOWN && it.name == normalized } ?: UNKNOWN
+        }
+    }
+}
+
+enum class PersonRoleKind {
+    MEMBER,
+    HELPER,
+    UNKNOWN,
+    ;
+
+    val isStorable: Boolean
+        get() = this != UNKNOWN
+
+    fun toStorage(): String {
+        require(isStorable) { "Cannot write UNKNOWN PersonRoleKind to storage" }
+        return name
+    }
+
+    companion object {
+        fun fromStorage(raw: String?): PersonRoleKind {
+            if (raw.isNullOrBlank()) return HELPER
+            val normalized = raw.trim().uppercase(Locale.ROOT)
+            return entries.firstOrNull { it != UNKNOWN && it.name == normalized } ?: UNKNOWN
+        }
+    }
+}
+
+enum class JoinCodeType {
+    MEMBER_ROSTER,
+    HELPER,
+    ;
+
+    fun toStorage(): String = name
+
+    companion object {
+        fun fromStorage(raw: String?): JoinCodeType =
+            if (raw?.trim()?.uppercase(Locale.ROOT) == "MEMBER_ROSTER") MEMBER_ROSTER else HELPER
+    }
+}
+
+enum class ActivityKind {
+    BOX_STATUS,
+    MOVE_DATE_CHANGED,
+    UNKNOWN,
+    ;
+
+    val isStorable: Boolean
+        get() = this != UNKNOWN
+
+    fun toStorage(): String {
+        require(isStorable) { "Cannot write UNKNOWN ActivityKind to storage" }
+        return name
+    }
+
+    companion object {
+        fun fromStorage(raw: String?): ActivityKind {
+            if (raw.isNullOrBlank()) return BOX_STATUS
+            val normalized = raw.trim().uppercase(Locale.ROOT)
+            return entries.firstOrNull { it != UNKNOWN && it.name == normalized } ?: UNKNOWN
+        }
+    }
+}
+
+enum class SpaceIcon(val storageKey: String) {
+    KITCHEN("kitchen"),
+    LIVING_ROOM("living_room"),
+    BEDROOM("bedroom"),
+    BATHROOM("bathroom"),
+    GARAGE("garage"),
+    BASEMENT("basement"),
+    DINING_ROOM("dining_room"),
+    OFFICE("office"),
+    LAUNDRY("laundry"),
+    CLOSET("closet"),
+    ATTIC("attic"),
+    PATIO("patio"),
+    NURSERY("nursery"),
+    GYM("gym"),
+    STORAGE("storage"),
+    OTHER_ROOM("other_room"),
+    ;
+
+    companion object {
+        val ALL_STORABLE_KEYS: List<String> = entries.map { it.storageKey }
+
+        fun fromStorage(raw: String?): SpaceIcon {
+            val normalized = raw?.trim()?.lowercase(Locale.ROOT) ?: return OTHER_ROOM
+            return entries.firstOrNull { it.storageKey == normalized } ?: OTHER_ROOM
+        }
+
+        fun suggestForSpace(
+            nameHint: String,
+            alreadyUsedIcons: Collection<String>,
+        ): SpaceIcon {
+            val used = alreadyUsedIcons.map { it.trim().lowercase(Locale.ROOT) }.toSet()
+            val lowerName = nameHint.trim().lowercase(Locale.ROOT)
+            val matchedByName = when {
+                "kitchen" in lowerName -> KITCHEN
+                "living" in lowerName || "family" in lowerName || "den" in lowerName -> LIVING_ROOM
+                "bed" in lowerName || "master" in lowerName || "guest" in lowerName -> BEDROOM
+                "bath" in lowerName || "powder" in lowerName -> BATHROOM
+                "garage" in lowerName -> GARAGE
+                "basement" in lowerName || "cellar" in lowerName -> BASEMENT
+                "dining" in lowerName -> DINING_ROOM
+                "office" in lowerName || "study" in lowerName || "desk" in lowerName -> OFFICE
+                "laundry" in lowerName || "utility" in lowerName -> LAUNDRY
+                "closet" in lowerName || "wardrobe" in lowerName -> CLOSET
+                "attic" in lowerName || "loft" in lowerName -> ATTIC
+                "patio" in lowerName || "yard" in lowerName || "deck" in lowerName || "porch" in lowerName -> PATIO
+                "nursery" in lowerName || "kid" in lowerName -> NURSERY
+                "gym" in lowerName || "fitness" in lowerName -> GYM
+                "storage" in lowerName || "shed" in lowerName -> STORAGE
+                else -> null
+            }
+            if (matchedByName != null && matchedByName.storageKey !in used) {
+                return matchedByName
+            }
+            return entries.firstOrNull { it.storageKey !in used } ?: OTHER_ROOM
         }
     }
 }

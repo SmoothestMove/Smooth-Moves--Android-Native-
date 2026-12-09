@@ -226,9 +226,9 @@
     <string name="action_open_box">Open box</string>
     <string name="action_find_by_code">Find by code</string>
     <string name="manual_code_title">Enter box code</string>
-    <string name="manual_code_field_label">8-character box code</string>
-    <string name="manual_code_helper">Format: K7M2-QD4X</string>
-    <string name="error_manual_code_invalid">Enter a valid 8-character Smooth Moves box code.</string>
+    <string name="manual_code_field_label">Box code (e.g. JK-01)</string>
+    <string name="manual_code_helper">Format: JK-01 (initials and box number)</string>
+    <string name="error_manual_code_invalid">Enter a valid Smooth Moves box code (e.g. JK-01).</string>
     <string name="error_box_code_not_found">No box with this code in this move.</string>
     <string name="error_qr_not_smooth_moves">That isn\'t a Smooth Moves label.</string>
 
@@ -329,7 +329,7 @@
     <string name="scan_result_advanced_format">%1$s — now %2$s</string>
     <string name="scan_result_already_unpacked_format">%1$s — already Unpacked</string>
     <string name="scan_perm_rationale_title">Scan QR box labels</string>
-    <string name="scan_perm_rationale_body">Allow camera access to scan QR labels on your moving boxes, or type a box\'s 8-character code at any time.</string>
+    <string name="scan_perm_rationale_body">Allow camera access to scan QR labels on your moving boxes, or type a box\'s code (such as JK-01) at any time.</string>
     <string name="action_allow_camera">Allow camera</string>
     <string name="scan_perm_denied_title">Camera access is off</string>
     <string name="scan_perm_denied_body">You can try granting camera access again or type any box code below.</string>
@@ -343,7 +343,7 @@
     <string name="empty_boxes_title">No boxes yet</string>
     <string name="empty_boxes_subtitle">Make labels or add your first box to start tracking.</string>
     <string name="empty_scan_title">Scan a box label</string>
-    <string name="empty_scan_subtitle">Scan a Smooth Moves QR label or type an 8-character short code.</string>
+    <string name="empty_scan_subtitle">Scan a Smooth Moves QR label or type a box code (such as JK-01).</string>
     <string name="empty_plan_title">Set your move date</string>
     <string name="empty_plan_subtitle">Enter your move date to schedule your moving checklist.</string>
     <string name="empty_budget_title">Set your total budget</string>
@@ -537,4 +537,79 @@
     <string name="error_money_too_many_decimals">Too many decimal places for %1$s.</string>
     <string name="error_money_not_a_number">Enter a valid number (for example 125.50).</string>
     <string name="error_money_overflow">Amount is too large.</string>
+
+    <!-- Contract v3.1: Auth UX, Initials, Roster, Dual Join Codes, Space Icons, Critical Alerts, Helper Role -->
+    <string name="action_show_password">Show password</string>
+    <string name="action_hide_password">Hide password</string>
+    <string name="auth_field_initials">Your initials (e.g. JK)</string>
+    <string name="auth_initials_helper">1 to 3 letters used on your box QR labels</string>
+    <string name="error_initials_letters_only">Enter 1 to 3 letters (A to Z) for initials.</string>
+    <string name="auth_field_optional_move_code">Move code (optional)</string>
+    <string name="auth_optional_move_code_helper">Have a Member or Helper code? Enter it to join right away</string>
+    <string name="account_save_profile">Save profile</string>
+    <string name="account_profile_saved">Profile updated.</string>
+
+    <string name="role_helper">Helper</string>
+    <string name="moves_roster_heading">Member roster (optional)</string>
+    <string name="moves_roster_helper">Add co-managing household members so they can claim their spot with your Member Move Code.</string>
+    <string name="moves_roster_add_slot">Add roster member</string>
+    <string name="moves_roster_member_name">Member name</string>
+    <string name="moves_roster_member_initials">Initials</string>
+    <string name="action_remove_roster_slot">Remove %1$s</string>
+    <string name="moves_claim_roster_title">Choose your name on the roster</string>
+    <string name="moves_claim_roster_body">Select which member of %1$s you are:</string>
+    <string name="moves_roster_option_format">%1$s (%2$s)</string>
+    <string name="error_roster_no_unclaimed">All member spots on this roster are already claimed. Ask the move owner to add you.</string>
+    <string name="error_duplicate_initials">Each member on the roster needs unique initials.</string>
+
+    <string name="settings_member_code_section">Member move code (co-managers)</string>
+    <string name="settings_member_code_body">Share with household members on your roster so they can co-manage boxes, tasks, and budget.</string>
+    <string name="settings_helper_code_section">Helper join code (assigned tasks &amp; scanning)</string>
+    <string name="settings_helper_code_body">Share with friends helping move. Helpers see only their assigned items and can scan labels.</string>
+    <string name="settings_share_member_code_text">Join our move as a co-managing Member on Smooth Moves with code: %1$s</string>
+    <string name="settings_share_helper_code_text">Help with our move on Smooth Moves using Helper code: %1$s</string>
+    <string name="settings_roster_section">Member roster</string>
+    <string name="settings_roster_claimed_badge">%1$s (%2$s) · Joined</string>
+    <string name="settings_roster_unclaimed_badge">%1$s (%2$s) · Waiting to join</string>
+    <string name="settings_roster_empty">No roster slots added yet. Add household members below so they can claim their spot with the Member Move Code.</string>
+
+    <string name="people_section_members">Members (co-managers)</string>
+    <string name="people_section_helpers">Helpers</string>
+    <string name="form_field_person_role">Role in move</string>
+    <string name="form_field_space_icon">Room icon (unique per space)</string>
+    <string name="error_space_icon_taken">Another active space already uses this icon. Pick a unique icon.</string>
+
+    <string name="space_icon_kitchen">Kitchen</string>
+    <string name="space_icon_bedroom">Bedroom</string>
+    <string name="space_icon_living">Living room</string>
+    <string name="space_icon_bathroom">Bathroom</string>
+    <string name="space_icon_office">Office or study</string>
+    <string name="space_icon_dining">Dining room</string>
+    <string name="space_icon_garage">Garage or workshop</string>
+    <string name="space_icon_storage">Storage room</string>
+    <string name="space_icon_laundry">Laundry or utility</string>
+    <string name="space_icon_closet">Closet or wardrobe</string>
+    <string name="space_icon_nursery">Nursery or kids room</string>
+    <string name="space_icon_patio">Patio or garden</string>
+    <string name="space_icon_gym">Gym or fitness room</string>
+    <string name="space_icon_basement">Basement</string>
+    <string name="space_icon_attic">Attic</string>
+    <string name="space_icon_other_room">General room</string>
+
+    <string name="labels_member_picker_label">Box label owner (sets initials prefix)</string>
+    <string name="labels_next_code_preview_format">Next label code: %1$s</string>
+
+    <string name="home_critical_events_heading">Critical alerts</string>
+    <string name="home_critical_badge">CRITICAL</string>
+    <string name="home_critical_overdue_task_format">Overdue task: %1$s (due %2$s)</string>
+    <string name="home_critical_move_date_set_format">Move date set to %1$s</string>
+    <string name="home_critical_move_date_changed_format">Move date changed: %1$s → %2$s</string>
+    <string name="home_critical_move_date_cleared">Move date was cleared</string>
+    <string name="home_activity_actor_row_format">%1$s → %2$s · %3$s</string>
+
+    <string name="helper_assigned_boxes_banner">Showing boxes assigned to you. Open Scan to check or advance any box label.</string>
+    <string name="helper_empty_boxes_subtitle">Boxes assigned to you will appear here. Use Scan to check or advance any box label.</string>
+    <string name="helper_assigned_tasks_banner">Showing checklist tasks assigned to you.</string>
+    <string name="helper_empty_tasks_subtitle">Tasks assigned to you by move members will appear here.</string>
+    <string name="helper_task_details_title">Assigned task</string>
 </resources>

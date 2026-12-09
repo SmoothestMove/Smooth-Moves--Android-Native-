@@ -2,12 +2,14 @@ package com.smoothmoves.app.data.repo
 
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import kotlinx.coroutines.flow.Flow
 
 data class PersonUpdates(
     val name: String? = null,
     val initials: String? = null,
     val color: ColorKey? = null,
+    val roleKind: PersonRoleKind? = null,
     val linkedUid: String? = null,
     val updateLinkedUid: Boolean = false,
 )
@@ -23,6 +25,7 @@ interface PersonRepository {
         color: ColorKey,
         linkedUid: String?,
         actorUid: String,
+        roleKind: PersonRoleKind = PersonRoleKind.HELPER,
     )
 
     fun updatePerson(

@@ -13,4 +13,7 @@ data class ActivityEntry(
     val at: Instant?,
     val by: String,
     val provenance: Provenance,
+    val kind: ActivityKind = ActivityKind.BOX_STATUS,
+    val previousMoveDate: String? = null,
+    val newMoveDate: String? = null,
 )

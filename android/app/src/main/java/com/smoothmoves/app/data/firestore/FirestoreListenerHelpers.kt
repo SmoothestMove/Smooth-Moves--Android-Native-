@@ -22,7 +22,7 @@ internal object FirestoreListenerHelpers {
 
     fun <T> observeMoveCollection(
         provider: FirestoreProvider,
-        metadataSink: SnapshotMetadataSink,
+        metadataSink: SnapshotMetadataSink?,
         appScope: CoroutineScope,
         moveId: String,
         sourceKey: String,
@@ -34,12 +34,15 @@ internal object FirestoreListenerHelpers {
             val registration = provider.trackListener(
                 queryBuilder(db).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                     if (error != null) {
-                        handleListenerError(error, moveId, metadataSink)
+                        if (metadataSink != null) {
+                            handleListenerError(error, moveId, metadataSink)
+                        }
+                        trySend(emptyList())
                         close()
                         return@addSnapshotListener
                     }
                     if (snapshot != null) {
-                        metadataSink.onSnapshotReceived(
+                        metadataSink?.onSnapshotReceived(
                             moveId = moveId,
                             sourceKey = sourceKey,
                             isFromCache = snapshot.metadata.isFromCache,
@@ -56,7 +59,7 @@ internal object FirestoreListenerHelpers {
             )
             awaitClose {
                 registration.remove()
-                metadataSink.onListenerClosed(moveId, sourceKey)
+                metadataSink?.onListenerClosed(moveId, sourceKey)
             }
         }.shareIn(
             scope = appScope,

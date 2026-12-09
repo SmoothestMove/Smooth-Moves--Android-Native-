@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -19,8 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.BuildConfig
 import com.smoothmoves.app.R
@@ -46,11 +52,13 @@ fun AccountRoute(
     AccountScreen(
         state = state,
         onDisplayNameChange = viewModel::onDisplayNameChange,
+        onInitialsChange = viewModel::onInitialsChange,
         onSaveDisplayName = viewModel::saveDisplayName,
         onSignOut = viewModel::signOut,
         onOpenDeleteAccount = viewModel::openDeleteAccountDialog,
         onDismissDeleteAccount = viewModel::dismissDeleteAccountDialog,
         onReauthPasswordChange = viewModel::onReauthPasswordChange,
+        onToggleReauthPasswordVisibility = viewModel::toggleReauthPasswordVisibility,
         onConfirmDeleteAccount = viewModel::confirmDeleteAccount,
         onOpenPrivacyPolicy = {
             val intent = Intent(Intent.ACTION_VIEW, privacyUrl.toUri())
@@ -72,6 +80,8 @@ fun AccountScreen(
     onConfirmDeleteAccount: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
+    onInitialsChange: (String) -> Unit = {},
+    onToggleReauthPasswordVisibility: () -> Unit = {},
 ) {
     val extended = SmoothMovesThemeTokens.extendedColors
 
@@ -115,6 +125,27 @@ fun AccountScreen(
                 singleLine = true,
                 isError = state.nameErrorRes != null,
                 supportingText = state.nameErrorRes?.let { err -> { Text(text = stringResource(err)) } },
+            )
+            OutlinedTextField(
+                value = state.editedInitials,
+                onValueChange = onInitialsChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.tier2),
+                label = { Text(text = stringResource(R.string.auth_field_initials)) },
+                singleLine = true,
+                isError = state.initialsErrorRes != null,
+                supportingText = {
+                    val err = state.initialsErrorRes
+                    if (err != null) {
+                        Text(text = stringResource(err))
+                    } else {
+                        Text(text = stringResource(R.string.auth_initials_helper))
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                ),
             )
             Button(
                 onClick = onSaveDisplayName,
@@ -201,7 +232,35 @@ fun AccountScreen(
                             value = state.reauthPassword,
                             onValueChange = onReauthPasswordChange,
                             singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            visualTransformation = if (state.isReauthPasswordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            trailingIcon = {
+                                val toggleLabel = if (state.isReauthPasswordVisible) {
+                                    stringResource(R.string.action_hide_password)
+                                } else {
+                                    stringResource(R.string.action_show_password)
+                                }
+                                val toggleIcon = if (state.isReauthPasswordVisible) {
+                                    SmoothMovesIcons.VisibilityOff
+                                } else {
+                                    SmoothMovesIcons.Visibility
+                                }
+                                IconButton(
+                                    onClick = onToggleReauthPasswordVisibility,
+                                    modifier = Modifier.defaultMinSize(
+                                        minWidth = SmoothMovesTargets.floor,
+                                        minHeight = SmoothMovesTargets.floor,
+                                    ),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(toggleIcon),
+                                        contentDescription = toggleLabel,
+                                    )
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(text = stringResource(R.string.auth_field_password)) },
                         )

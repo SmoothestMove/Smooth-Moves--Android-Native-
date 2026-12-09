@@ -18,6 +18,26 @@ export type PaletteColor = (typeof VALID_COLORS)[number];
 export const VALID_SPACE_KINDS = ["ROOM", "STORAGE", "UTILITY", "OTHER"] as const;
 export type SpaceKind = (typeof VALID_SPACE_KINDS)[number];
 
+export const VALID_SPACE_ICONS = [
+  "kitchen",
+  "living_room",
+  "bedroom",
+  "bathroom",
+  "garage",
+  "basement",
+  "dining_room",
+  "office",
+  "laundry",
+  "closet",
+  "attic",
+  "patio",
+  "nursery",
+  "gym",
+  "storage",
+  "other_room",
+] as const;
+export type SpaceIcon = (typeof VALID_SPACE_ICONS)[number];
+
 export const FIXED_PHASE_IDS = [
   "get_set_up",
   "plan_purge",
@@ -68,6 +88,7 @@ export interface TemplateSpaceInput {
   name: string;
   kind: string;
   color: string;
+  icon: string;
 }
 
 export interface PlannerTemplate {
@@ -119,6 +140,7 @@ export interface SeedSpaceData<TTimestamp> {
   name: string;
   kind: SpaceKind;
   color: PaletteColor;
+  icon: SpaceIcon;
   archivedAt: null;
   createdAt: TTimestamp;
   createdBy: string;
@@ -249,6 +271,7 @@ export function validateTemplate(template: PlannerTemplate): void {
   }
 
   const seenSpaces = new Set<string>();
+  const seenSpaceIcons = new Set<string>();
   for (const spc of template.defaultSpaces) {
     const expectedId = `spc-${spc.systemKey}`;
     if (spc.id !== expectedId || seenSpaces.has(spc.id)) {
@@ -261,6 +284,13 @@ export function validateTemplate(template: PlannerTemplate): void {
     if (!(VALID_SPACE_KINDS as readonly string[]).includes(spc.kind)) {
       throw new Error(`Space ${spc.id} has invalid kind: ${spc.kind}`);
     }
+    if (!(VALID_SPACE_ICONS as readonly string[]).includes(spc.icon)) {
+      throw new Error(`Space ${spc.id} has invalid icon: ${spc.icon}`);
+    }
+    if (seenSpaceIcons.has(spc.icon)) {
+      throw new Error(`Duplicate space icon in template: ${spc.icon}`);
+    }
+    seenSpaceIcons.add(spc.icon);
   }
 }
 
@@ -342,6 +372,7 @@ export function buildSeed<TTimestamp>(
       name: s.name,
       kind: s.kind as SpaceKind,
       color: s.color as PaletteColor,
+      icon: s.icon as SpaceIcon,
       archivedAt: null,
       ...provenance,
     },

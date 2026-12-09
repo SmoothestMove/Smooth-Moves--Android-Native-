@@ -11,6 +11,7 @@ import com.smoothmoves.app.R
 import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.core.Ids
 import com.smoothmoves.app.data.repo.BoxRepository
+import com.smoothmoves.app.data.repo.MemberRepository
 import com.smoothmoves.app.data.repo.NewPreparedBoxSpec
 import com.smoothmoves.app.data.repo.PersonRepository
 import com.smoothmoves.app.data.repo.PersonUpdates
@@ -18,8 +19,10 @@ import com.smoothmoves.app.data.repo.SpaceRepository
 import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.model.ColorKey
+import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Person
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import com.smoothmoves.app.domain.rules.BoxStatus
 import com.smoothmoves.app.domain.rules.LabelSheetLayout
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +49,8 @@ data class LabelsUiState(
     val quickAddName: String = "",
     val selectedPersonId: String? = null,
     val selectedSpaceId: String? = null,
+    val resolvedInitials: String = "SM",
+    val nextCodePreview: String = "SM-01",
     val people: List<Person> = emptyList(),
     val spaces: List<Space> = emptyList(),
     val isGeneratingPdf: Boolean = false,
@@ -61,6 +67,8 @@ class LabelsViewModel(
     private val spaceRepository: SpaceRepository,
     private val labelPdfExporter: LabelPdfExporter,
     private val onBoxQuickCreated: (String) -> Unit,
+    private val memberRepository: MemberRepository? = null,
+    private val userInitialsFallback: String? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -69,6 +77,7 @@ class LabelsViewModel(
         val countInput: String,
         val quickAddName: String,
         val selectedPersonId: String?,
+        val personExplicitlySelected: Boolean,
         val selectedSpaceId: String?,
         val isGeneratingPdf: Boolean = false,
         val generatedSheet: GeneratedLabelSheet? = null,
@@ -84,6 +93,7 @@ class LabelsViewModel(
             countInput = savedStateHandle[KEY_COUNT] ?: "12",
             quickAddName = savedStateHandle[KEY_QUICK_NAME] ?: "",
             selectedPersonId = savedStateHandle[KEY_PERSON],
+            personExplicitlySelected = savedStateHandle.get<Boolean>(KEY_PERSON_EXPLICIT) == true,
             selectedSpaceId = savedStateHandle[KEY_SPACE],
         ),
     )
@@ -99,18 +109,36 @@ class LabelsViewModel(
     val uiState: StateFlow<LabelsUiState> = combine(
         personRepository.observePeople(moveId),
         spaceRepository.observeSpaces(moveId),
+        memberRepository?.observeMembers(moveId) ?: flowOf(emptyList()),
+        knownBoxes,
         draft,
-    ) { people, spaces, d ->
+    ) { people, spaces, members, boxes, d ->
         val count = d.countInput.trim().toIntOrNull()
         val validCount = count?.takeIf { it in 1..LabelSheetLayout.MAX_LABELS_PER_BATCH }
+        val linkedMe = people.firstOrNull { it.linkedUid == currentUid && !it.isArchived }
+        val effectivePersonId = if (d.personExplicitlySelected) {
+            d.selectedPersonId
+        } else {
+            d.selectedPersonId ?: linkedMe?.id
+        }
+        val resolvedInitials = resolveLabelInitials(
+            selectedPersonId = effectivePersonId,
+            people = people,
+            members = members,
+        )
+        val existingCodes = boxes.map { it.shortCode }.toSet()
+        val nextPreview = Codes.nextSequentialBoxCode(resolvedInitials, existingCodes)
+
         LabelsUiState(
             mode = d.mode,
             labelCountInput = d.countInput,
             parsedCount = validCount,
             pagePreviewCount = LabelSheetLayout.pageCount(validCount ?: 0),
             quickAddName = d.quickAddName,
-            selectedPersonId = d.selectedPersonId,
+            selectedPersonId = effectivePersonId,
             selectedSpaceId = d.selectedSpaceId,
+            resolvedInitials = resolvedInitials,
+            nextCodePreview = nextPreview,
             people = people,
             spaces = spaces,
             isGeneratingPdf = d.isGeneratingPdf,
@@ -123,6 +151,24 @@ class LabelsViewModel(
         started = SharingStarted.Eagerly,
         initialValue = LabelsUiState(),
     )
+
+    private fun resolveLabelInitials(
+        selectedPersonId: String?,
+        people: List<Person>,
+        members: List<Member>,
+    ): String {
+        val selectedPerson = selectedPersonId?.let { id -> people.firstOrNull { it.id == id } }
+        val linkedMePerson = people.firstOrNull { it.linkedUid == currentUid }
+        val currentMember = members.firstOrNull { it.uid == currentUid }
+        return listOfNotNull(
+            selectedPerson?.initials,
+            selectedPerson?.name?.let(Codes::deriveInitials),
+            linkedMePerson?.initials,
+            currentMember?.initials,
+            currentMember?.displayName?.let(Codes::deriveInitials),
+            userInitialsFallback,
+        ).firstNotNullOfOrNull(Codes::normaliseInitials) ?: DEFAULT_FALLBACK_INITIALS
+    }
 
     fun setMode(mode: LabelsMode) {
         savedStateHandle[KEY_MODE] = mode.name
@@ -154,7 +200,8 @@ class LabelsViewModel(
 
     fun selectPerson(personId: String?) {
         savedStateHandle[KEY_PERSON] = personId
-        draft.update { it.copy(selectedPersonId = personId) }
+        savedStateHandle[KEY_PERSON_EXPLICIT] = true
+        draft.update { it.copy(selectedPersonId = personId, personExplicitlySelected = true) }
     }
 
     fun selectSpace(spaceId: String?) {
@@ -196,6 +243,7 @@ class LabelsViewModel(
         name: String,
         kind: SpaceKind,
         color: ColorKey,
+        icon: String = SpaceIcon.OTHER_ROOM.storageKey,
     ): String {
         val newId = Ids.newId()
         spaceRepository.createSpace(
@@ -204,6 +252,7 @@ class LabelsViewModel(
             name = name,
             kind = kind,
             color = color,
+            icon = icon,
             actorUid = currentUid,
         )
         selectSpace(newId)
@@ -211,11 +260,11 @@ class LabelsViewModel(
     }
 
     fun submitQuickAddBox() {
-        val current = draft.value
+        val currentState = uiState.value
         val existingCodes = knownBoxes.value.map { it.shortCode }.toSet()
-        val shortCode = Codes.newShortCode(existingCodes)
+        val shortCode = Codes.nextSequentialBoxCode(currentState.resolvedInitials, existingCodes)
         val boxId = Ids.newId()
-        val trimmedName = current.quickAddName.trim()
+        val trimmedName = currentState.quickAddName.trim()
         val initialStatus = if (trimmedName.isNotEmpty()) BoxStatus.PACKED else BoxStatus.PREPARED
 
         boxRepository.createBox(
@@ -225,8 +274,8 @@ class LabelsViewModel(
             shortCode = shortCode,
             name = trimmedName,
             status = initialStatus,
-            personId = current.selectedPersonId,
-            destinationSpaceId = current.selectedSpaceId,
+            personId = currentState.selectedPersonId,
+            destinationSpaceId = currentState.selectedSpaceId,
             source = ActivitySource.TAP,
             actorUid = currentUid,
         )
@@ -238,6 +287,7 @@ class LabelsViewModel(
 
     fun submitGenerateLabelsAndPdf(locale: Locale = Locale.getDefault()) {
         val current = draft.value
+        val currentState = uiState.value
         if (current.isGeneratingPdf) return
 
         val count = current.countInput.trim().toIntOrNull()
@@ -246,16 +296,19 @@ class LabelsViewModel(
             return
         }
 
-        val usedCodes = knownBoxes.value.map { it.shortCode }.toMutableSet()
-        val specs = (0 until count).map {
-            val freshCode = Codes.newShortCode(usedCodes)
-            usedCodes += freshCode
+        val existingCodes = knownBoxes.value.map { it.shortCode }.toSet()
+        val sequentialCodes = Codes.nextSequentialBoxCodes(
+            initials = currentState.resolvedInitials,
+            existingShortCodes = existingCodes,
+            count = count,
+        )
+        val specs = sequentialCodes.map { freshCode ->
             NewPreparedBoxSpec(
                 boxId = Ids.newId(),
                 activityEntryId = Ids.newId(),
                 shortCode = freshCode,
-                personId = current.selectedPersonId,
-                destinationSpaceId = current.selectedSpaceId,
+                personId = currentState.selectedPersonId,
+                destinationSpaceId = currentState.selectedSpaceId,
             )
         }
 
@@ -307,7 +360,9 @@ class LabelsViewModel(
         private const val KEY_COUNT = "lbl_count"
         private const val KEY_QUICK_NAME = "lbl_qname"
         private const val KEY_PERSON = "lbl_person"
+        private const val KEY_PERSON_EXPLICIT = "lbl_person_explicit"
         private const val KEY_SPACE = "lbl_space"
+        private const val DEFAULT_FALLBACK_INITIALS = "SM"
 
         fun factory(
             moveId: String,
@@ -317,6 +372,8 @@ class LabelsViewModel(
             spaceRepository: SpaceRepository,
             labelPdfExporter: LabelPdfExporter,
             onBoxQuickCreated: (String) -> Unit,
+            memberRepository: MemberRepository? = null,
+            userInitialsFallback: String? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -328,6 +385,8 @@ class LabelsViewModel(
                     spaceRepository = spaceRepository,
                     labelPdfExporter = labelPdfExporter,
                     onBoxQuickCreated = onBoxQuickCreated,
+                    memberRepository = memberRepository,
+                    userInitialsFallback = userInitialsFallback,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

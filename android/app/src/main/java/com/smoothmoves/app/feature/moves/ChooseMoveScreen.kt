@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,13 +31,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.R
 import com.smoothmoves.app.data.session.MoveSummaryItem
+import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.ui.components.CenteredScreenPane
+import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SemanticBanner
 import com.smoothmoves.app.ui.theme.SmoothMovesIcons
@@ -59,9 +67,15 @@ fun ChooseMoveRoute(
         onOpenMove = viewModel::openExistingMove,
         onCreateNameChange = viewModel::onCreateNameChange,
         onCreateDateChange = viewModel::onCreateDateSelected,
+        onRosterNameChange = viewModel::onRosterNameChange,
+        onRosterInitialsChange = viewModel::onRosterInitialsChange,
+        onAddRosterMember = { viewModel.addRosterDraftMember() },
+        onRemoveRosterMember = viewModel::removeRosterDraftMember,
         onSubmitCreate = viewModel::submitCreateMove,
         onJoinCodeChange = viewModel::onJoinCodeChange,
         onSubmitJoin = viewModel::submitJoinMove,
+        onClaimRosterMember = viewModel::claimRosterMember,
+        onDismissRosterClaim = viewModel::dismissRosterClaimDialog,
         onSignOut = viewModel::signOut,
         onDevPass = onDevPass,
         modifier = modifier,
@@ -80,6 +94,12 @@ fun ChooseMoveScreen(
     onSubmitJoin: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onRosterNameChange: (String) -> Unit = {},
+    onRosterInitialsChange: (String) -> Unit = {},
+    onAddRosterMember: () -> Unit = {},
+    onRemoveRosterMember: (String) -> Unit = {},
+    onClaimRosterMember: (String) -> Unit = {},
+    onDismissRosterClaim: () -> Unit = {},
     onDevPass: (() -> Unit)? = null,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
@@ -117,6 +137,10 @@ fun ChooseMoveScreen(
             onCreateNameChange = onCreateNameChange,
             onOpenDatePicker = { showDatePicker = true },
             onClearDate = { onCreateDateChange(null) },
+            onRosterNameChange = onRosterNameChange,
+            onRosterInitialsChange = onRosterInitialsChange,
+            onAddRosterMember = onAddRosterMember,
+            onRemoveRosterMember = onRemoveRosterMember,
             onSubmitCreate = onSubmitCreate,
         )
 
@@ -194,6 +218,65 @@ fun ChooseMoveScreen(
             DatePicker(state = datePickerState)
         }
     }
+
+    state.pendingRosterClaim?.let { claim ->
+        AlertDialog(
+            onDismissRequest = onDismissRosterClaim,
+            title = { Text(text = stringResource(R.string.moves_claim_roster_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm)) {
+                    Text(
+                        text = stringResource(R.string.moves_claim_roster_body, claim.moveName),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    claim.options.forEach { option ->
+                        val colorKey = if (option.color.isStorable) option.color else ColorKey.BLUE
+                        Surface(
+                            onClick = { onClaimRosterMember(option.rosterId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = SmoothMovesTargets.tier2)
+                                .semantics(mergeDescendants = true) {},
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(SmoothMovesSpacing.borderWidth, MaterialTheme.colorScheme.outline),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(SmoothMovesSpacing.md),
+                                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PersonColorAvatar(
+                                    initials = option.initials,
+                                    colorKey = colorKey,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.moves_roster_option_format,
+                                        option.name,
+                                        option.initials,
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onDismissRosterClaim,
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = SmoothMovesTargets.floor,
+                        minHeight = SmoothMovesTargets.floor,
+                    ),
+                ) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -210,7 +293,11 @@ private fun ExistingMovesCard(
         )
         moves.forEach { item ->
             val roleLabel = stringResource(
-                if (item.role == MoveRole.OWNER) R.string.role_owner else R.string.role_member,
+                when (item.role) {
+                    MoveRole.OWNER -> R.string.role_owner
+                    MoveRole.HELPER -> R.string.role_helper
+                    MoveRole.MEMBER, MoveRole.UNKNOWN -> R.string.role_member
+                },
             )
             val subtitle = if (!item.moveDate.isNullOrBlank()) {
                 stringResource(R.string.moves_role_and_date_format, roleLabel, item.moveDate)
@@ -257,6 +344,10 @@ private fun CreateMoveCard(
     onCreateNameChange: (String) -> Unit,
     onOpenDatePicker: () -> Unit,
     onClearDate: () -> Unit,
+    onRosterNameChange: (String) -> Unit,
+    onRosterInitialsChange: (String) -> Unit,
+    onAddRosterMember: () -> Unit,
+    onRemoveRosterMember: (String) -> Unit,
     onSubmitCreate: () -> Unit,
 ) {
     SectionCard {
@@ -306,6 +397,92 @@ private fun CreateMoveCard(
                 }
             }
         }
+
+        Text(
+            text = stringResource(R.string.moves_roster_heading),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(R.string.moves_roster_helper),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        state.rosterErrorRes?.let { errRes ->
+            SemanticBanner(
+                iconRes = SmoothMovesIcons.Error,
+                messageRes = errRes,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
+        state.rosterDraftItems.forEach { slot ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.floor),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PersonColorAvatar(initials = slot.initials, colorKey = slot.color)
+                    Text(
+                        text = stringResource(R.string.moves_roster_option_format, slot.name, slot.initials),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                IconButton(
+                    onClick = { onRemoveRosterMember(slot.id) },
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = SmoothMovesTargets.floor,
+                        minHeight = SmoothMovesTargets.floor,
+                    ),
+                ) {
+                    Icon(
+                        painter = painterResource(SmoothMovesIcons.Delete),
+                        contentDescription = stringResource(R.string.action_remove_roster_slot, slot.name),
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = state.rosterNameInput,
+                onValueChange = onRosterNameChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = SmoothMovesTargets.tier2),
+                label = { Text(text = stringResource(R.string.moves_roster_member_name)) },
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = state.rosterInitialsInput,
+                onValueChange = onRosterInitialsChange,
+                modifier = Modifier
+                    .weight(0.55f)
+                    .heightIn(min = SmoothMovesTargets.tier2),
+                label = { Text(text = stringResource(R.string.moves_roster_member_initials)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            )
+        }
+        OutlinedButton(
+            onClick = onAddRosterMember,
+            enabled = !state.isSubmitting && state.rosterNameInput.isNotBlank(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SmoothMovesTargets.tier2),
+        ) {
+            Text(text = stringResource(R.string.moves_roster_add_slot))
+        }
+
         Button(
             onClick = onSubmitCreate,
             enabled = state.isOnline && !state.isSubmitting,

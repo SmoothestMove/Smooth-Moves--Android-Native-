@@ -15,7 +15,9 @@ import com.smoothmoves.app.data.repo.SpaceUpdates
 import com.smoothmoves.app.data.repo.TaskRepository
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Person
+import com.smoothmoves.app.domain.model.PersonRoleKind
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,6 +90,15 @@ data class PeopleSpacesUiState(
                 it.id != draft.editingSpaceId && it.name.equals(candidate, ignoreCase = true)
             }
         }
+
+    val takenSpaceIcons: Set<String>
+        get() {
+            val editingId = spaceDraft?.editingSpaceId
+            return allSpaces
+                .filter { !it.isArchived && it.id != editingId }
+                .map { it.icon }
+                .toSet()
+        }
 }
 
 class PeopleSpacesViewModel(
@@ -132,7 +143,13 @@ class PeopleSpacesViewModel(
 
         val filteredPeople = people
             .filter { local.showArchived || !it.isArchived }
-            .sortedWith(compareBy<Person>({ it.isArchived }, { it.name.lowercase() }))
+            .sortedWith(
+                compareBy<Person>(
+                    { it.isArchived },
+                    { !it.isMemberRole },
+                    { it.name.lowercase() },
+                ),
+            )
             .map { person ->
                 PersonRowItem(
                     person = person,
@@ -237,6 +254,7 @@ class PeopleSpacesViewModel(
                 name = checked.name.trim(),
                 initials = checked.initials.trim(),
                 color = checked.color,
+                roleKind = checked.roleKind,
                 linkedUid = targetLinkedUid,
                 actorUid = currentUid,
             )
@@ -250,6 +268,7 @@ class PeopleSpacesViewModel(
                     name = checked.name.trim(),
                     initials = checked.initials.trim(),
                     color = checked.color,
+                    roleKind = checked.roleKind,
                     linkedUid = if (checked.isLinkedToMe) currentUid else null,
                     updateLinkedUid = shouldUpdateLink,
                 ),
@@ -285,7 +304,11 @@ class PeopleSpacesViewModel(
 
     fun saveSpaceForm() {
         val currentDraft = localState.value.spaceDraft ?: return
-        val checked = currentDraft.validated()
+        val takenIcons = uiState.value.allSpaces
+            .filter { !it.isArchived && it.id != currentDraft.editingSpaceId }
+            .map { it.icon }
+            .toSet()
+        val checked = currentDraft.validated(takenIcons)
         if (checked.hasValidationErrors) {
             persistSpaceDraft(checked)
             localState.update { it.copy(spaceDraft = checked) }
@@ -300,6 +323,7 @@ class PeopleSpacesViewModel(
                 name = checked.name.trim(),
                 kind = checked.kind,
                 color = checked.color,
+                icon = checked.icon.storageKey,
                 actorUid = currentUid,
             )
         } else {
@@ -310,6 +334,7 @@ class PeopleSpacesViewModel(
                     name = checked.name.trim(),
                     kind = checked.kind,
                     color = checked.color,
+                    icon = checked.icon.storageKey,
                 ),
                 actorUid = currentUid,
             )
@@ -373,6 +398,7 @@ class PeopleSpacesViewModel(
         savedStateHandle[KEY_PERSON_INITIALS] = draft?.initials
         savedStateHandle[KEY_PERSON_MANUAL_INIT] = draft?.initialsManuallyEdited
         savedStateHandle[KEY_PERSON_COLOR] = draft?.color?.name
+        savedStateHandle[KEY_PERSON_ROLE] = draft?.roleKind?.name
         savedStateHandle[KEY_PERSON_ME] = draft?.isLinkedToMe
     }
 
@@ -382,6 +408,8 @@ class PeopleSpacesViewModel(
         savedStateHandle[KEY_SPACE_NAME] = draft?.name
         savedStateHandle[KEY_SPACE_KIND] = draft?.kind?.name
         savedStateHandle[KEY_SPACE_COLOR] = draft?.color?.name
+        savedStateHandle[KEY_SPACE_ICON] = draft?.icon?.storageKey
+        savedStateHandle[KEY_SPACE_ICON_MANUAL] = draft?.iconManuallySelected
     }
 
     companion object {
@@ -394,6 +422,7 @@ class PeopleSpacesViewModel(
         private const val KEY_PERSON_INITIALS = "ppl_p_initials"
         private const val KEY_PERSON_MANUAL_INIT = "ppl_p_manual_init"
         private const val KEY_PERSON_COLOR = "ppl_p_color"
+        private const val KEY_PERSON_ROLE = "ppl_p_role"
         private const val KEY_PERSON_ME = "ppl_p_me"
 
         private const val KEY_SPACE_OPEN = "ppl_s_open"
@@ -401,6 +430,8 @@ class PeopleSpacesViewModel(
         private const val KEY_SPACE_NAME = "ppl_s_name"
         private const val KEY_SPACE_KIND = "ppl_s_kind"
         private const val KEY_SPACE_COLOR = "ppl_s_color"
+        private const val KEY_SPACE_ICON = "ppl_s_icon"
+        private const val KEY_SPACE_ICON_MANUAL = "ppl_s_icon_manual"
 
         private fun restorePersonDraft(handle: SavedStateHandle): PersonFormDraft? {
             if (handle.get<Boolean>(KEY_PERSON_OPEN) != true) return null
@@ -410,6 +441,7 @@ class PeopleSpacesViewModel(
                 initials = handle[KEY_PERSON_INITIALS] ?: "",
                 initialsManuallyEdited = handle[KEY_PERSON_MANUAL_INIT] ?: false,
                 color = ColorKey.fromStorage(handle[KEY_PERSON_COLOR]).let { if (it.isStorable) it else ColorKey.ORANGE },
+                roleKind = PersonRoleKind.fromStorage(handle[KEY_PERSON_ROLE]).let { if (it.isStorable) it else PersonRoleKind.HELPER },
                 isLinkedToMe = handle[KEY_PERSON_ME] ?: false,
             )
         }
@@ -421,6 +453,8 @@ class PeopleSpacesViewModel(
                 name = handle[KEY_SPACE_NAME] ?: "",
                 kind = SpaceKind.fromStorage(handle[KEY_SPACE_KIND]).let { if (it.isStorable) it else SpaceKind.ROOM },
                 color = ColorKey.fromStorage(handle[KEY_SPACE_COLOR]).let { if (it.isStorable) it else ColorKey.BLUE },
+                icon = SpaceIcon.fromStorage(handle[KEY_SPACE_ICON]),
+                iconManuallySelected = handle[KEY_SPACE_ICON_MANUAL] ?: false,
             )
         }
 

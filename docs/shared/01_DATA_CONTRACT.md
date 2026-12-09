@@ -1,6 +1,6 @@
 # 01 — Data contract (canonical)
 
-The backend agent and the front-end agent both build to this file. If code and this file disagree, this file wins and the disagreement is reported. Change it only with the owner's approval, then update both sides. **Contract version: `3.0`.**
+The backend agent and the front-end agent both build to this file. If code and this file disagree, this file wins and the disagreement is reported. Change it only with the owner's approval, then update both sides. **Contract version: `3.1`.**
 
 Why each rule exists is stated in brief so it is not "simplified" away; the failure modes are listed in `03_GUARDRAILS.md`.
 
@@ -8,7 +8,7 @@ Why each rule exists is stated in brief so it is not "simplified" away; the fail
 
 | Topic | Rule |
 |---|---|
-| **Ids** | Every user-created document id is a lowercase UUID v4 generated on the client (`UUID.randomUUID()`). Seeded documents use fixed ids defined in this file (`tpl-<key>`, `cat-<key>`, `spc-<key>`). **Never derive an id from a name, initials, a counter, or a timestamp.** Two phones offline must never create the same id. |
+| **Ids** | Every user-created **Firestore document id** is a lowercase UUID v4 generated on the client (`UUID.randomUUID()`) or server. Seeded documents use fixed ids defined in this file (`tpl-<key>`, `cat-<key>`, `spc-<key>`). **Never derive a Firestore document id from a name, initials, a counter, or a timestamp** so two offline phones never overwrite the same document. Human-facing box label codes (`shortCode`, e.g. `JK-01`) are separate fields, never document ids. |
 | **Instants** | Firestore `Timestamp`. `createdAt` and `updatedAt` are written with `FieldValue.serverTimestamp()`. While offline the client shows its own estimate (`ServerTimestampBehavior.ESTIMATE` when reading). |
 | **Calendar dates** | String `YYYY-MM-DD`: a day on the calendar in the user's local time zone, with no time and no zone (`moveDate`, `dueDate`, expense `date`). Never an epoch number. |
 | **Money** | Integer **minor units** (cents) in a field named `…Minor`, with one ISO-4217 currency per move. **Never floating point.** |
@@ -29,15 +29,16 @@ users/{uid}/moveRefs/{moveId}        the user's list of moves (written by functi
 joinCodes/{code}                     SERVER ONLY (no client access)
 rateLimits/{uid}                     SERVER ONLY (join-attempt throttling)
 moves/{moveId}                       the move
-moves/{moveId}/members/{uid}         membership (written by functions only)
-moves/{moveId}/private/join          the current join code (functions write; the owner reads)
-moves/{moveId}/people/{personId}     helpers                                   [S2]
-moves/{moveId}/spaces/{spaceId}      rooms and areas                           [S2]
-moves/{moveId}/boxes/{boxId}         boxes                                     [S1, S4]
-moves/{moveId}/activity/{entryId}    box status log (create-only)              [S4]
-moves/{moveId}/tasks/{taskId}        planner tasks                             [S5]
-moves/{moveId}/categories/{catId}    budget categories                         [S6]
-moves/{moveId}/expenses/{expId}      expenses                                  [S6]
+moves/{moveId}/members/{uid}         membership & role: OWNER | MEMBER | HELPER (functions only)
+moves/{moveId}/roster/{rosterId}     Member Roster slots claimed via Member Move Code (functions write; OWNER/MEMBER read)
+moves/{moveId}/private/join          current Member Move Code & Helper Join Code (functions write; OWNER/MEMBER read)
+moves/{moveId}/people/{personId}     Members and Helpers assignable to boxes/tasks  [S2]
+moves/{moveId}/spaces/{spaceId}      rooms and areas (each with a unique icon)      [S2]
+moves/{moveId}/boxes/{boxId}         boxes (shortCode = INITIALS-NN, e.g. JK-01)    [S1, S4]
+moves/{moveId}/activity/{entryId}    box status & move-date log (create-only)       [S4]
+moves/{moveId}/tasks/{taskId}        planner tasks                                  [S5]
+moves/{moveId}/categories/{catId}    budget categories (OWNER/MEMBER only)          [S6]
+moves/{moveId}/expenses/{expId}      expenses (OWNER/MEMBER only)                   [S6]
 ```
 
 Database: the `(default)` database in each Firebase project. There is no Cloud Storage use in v1.
@@ -47,22 +48,22 @@ Database: the `(default)` database in each Firebase project. There is no Cloud S
 `ts` = Timestamp · `date` = `YYYY-MM-DD` string · `?` = may be `null` or absent · every data document (3.6–3.13) also has the four provenance fields from §1 (omitted below).
 
 ### 3.1 `users/{uid}`
-`displayName` (string 1–60), `createdAt` (ts). No email (Authentication holds it).
+`displayName` (string 1–60), `initials` (string? 1–3 uppercase ASCII letters `^[A-Z]{1,3}$`), `createdAt` (ts). No email (Authentication holds it).
 
 ### 3.2 `users/{uid}/moveRefs/{moveId}` (functions only)
-`role` (`OWNER`|`MEMBER`), `joinedAt` (ts). The id is the `moveId`. The app lists a user's moves from this collection (it is cached offline).
+`role` (`OWNER`|`MEMBER`|`HELPER`), `joinedAt` (ts). The id is the `moveId`. The app lists a user's moves from this collection (it is cached offline).
 
 ### 3.3 `joinCodes/{code}` (server only)
-`moveId`, `createdBy`, `createdAt`, `expiresAt` (ts), `revokedAt` (ts?). `{code}` = the normalised 10-character join code (§5).
+`moveId`, `codeType` (`MEMBER_ROSTER`|`HELPER`), `createdBy`, `createdAt`, `expiresAt` (ts), `revokedAt` (ts?). `{code}` = the normalised 10-character join code (§5).
 
 ### 3.4 `moves/{moveId}`
 | Field | Type | Who may change |
 |---|---|---|
-| `name` | string 1–80 | members |
+| `name` | string 1–80 | `OWNER` / `MEMBER` |
 | `ownerUid` | string | server only |
-| `moveDate` | date? | members |
+| `moveDate` | date? | `OWNER` / `MEMBER` |
 | `currency` | string (ISO-4217, default `USD`) | server at creation; fixed once any expense exists |
-| `budgetTotalMinor` | int? (≥ 0; `null` = no budget set) | members |
+| `budgetTotalMinor` | int? (≥ 0; `null` = no budget set) | `OWNER` / `MEMBER` |
 | `memberCount` | int | server only |
 | `templateVersion` | int | server only |
 | `schemaVersion` | int (`3`) | server only |
@@ -70,22 +71,25 @@ Database: the `(default)` database in each Firebase project. There is no Cloud S
 Do not put street addresses in `name`.
 
 ### 3.5 `moves/{moveId}/members/{uid}` (functions only)
-`role` (`OWNER`|`MEMBER`), `displayName` (copied when joining), `joinedAt` (ts), `linkedPersonId` (string?).
+`role` (`OWNER`|`MEMBER`|`HELPER`), `displayName` (copied when joining), `initials` (1–3 uppercase ASCII letters; unique per Member within a move), `joinedAt` (ts), `linkedPersonId` (string?).
 
-### 3.5b `moves/{moveId}/private/join` (functions write, owner reads)
-`code` (normalised, 10 chars), `expiresAt` (ts), `createdAt` (ts). Lets the owner re-display the code.
+### 3.5a `moves/{moveId}/roster/{rosterId}` (functions write, `OWNER`/`MEMBER` read)
+`name` (1–60), `initials` (1–3 uppercase ASCII letters, unique across the move's Members and Roster), `color` (palette key), `personId` (UUID of the pre-created `people/{personId}` record), `claimedByUid` (string?), `claimedAt` (ts?), plus provenance.
 
-### 3.6 `people/{personId}` — a helper (S2)
-`name` (1–60), `initials` (1–3 chars, derived from the name on creation, editable), `color` (palette key), `linkedUid` (string?: a member this person represents), `archivedAt` (ts?).
-Two people may share a name (the UI warns; ids are unique).
+### 3.5b `moves/{moveId}/private/join` (functions write, `OWNER`/`MEMBER` read)
+`memberCode` (normalised, 10 chars), `memberCodeExpiresAt` (ts), `helperCode` (normalised, 10 chars), `helperCodeExpiresAt` (ts), `code` (alias of `helperCode`), `expiresAt` (alias of `helperCodeExpiresAt`), `createdAt` (ts). Lets the owner/members display and share the independent Member Move Code and Helper Join Code.
+
+### 3.6 `people/{personId}` — a Member or Helper (S2)
+`name` (1–60), `initials` (1–3 chars, derived from the name on creation, editable), `color` (palette key), `roleKind` (`MEMBER`|`HELPER`?, defaults to `HELPER` if absent), `linkedUid` (string?: a participant this person represents), `archivedAt` (ts?).
+Two people may share a name (the UI warns; ids are unique). Members within a move have distinct `initials` for sequential box labelling.
 
 ### 3.7 `spaces/{spaceId}` — a room or area (S2)
-`name` (1–60), `kind` (`ROOM`|`STORAGE`|`UTILITY`|`OTHER`), `color` (palette key), `archivedAt` (ts?).
+`name` (1–60), `kind` (`ROOM`|`STORAGE`|`UTILITY`|`OTHER`), `color` (palette key), `icon` (string 1–40 from the app's fixed room icon set; each active space in a move uses its own unique icon), `archivedAt` (ts?).
 
 ### 3.8 `boxes/{boxId}` (S1, S4)
 | Field | Type | Notes |
 |---|---|---|
-| `shortCode` | string, 8 chars | Crockford base32 (§5). **Immutable.** Shown as `K7M2-QD4X`. |
+| `shortCode` | string, 4–8 chars | Per-member initials + sequential number (§5), e.g. `JK-01`, `JK-12`, `JMK-100`. **Immutable.** |
 | `name` | string 0–80 | Empty only while `PREPARED` (an unused label). |
 | `items` | list<string> | ≤ 100 entries, each 1–120 chars. |
 | `notes` | string ≤ 500 | |
@@ -94,17 +98,22 @@ Two people may share a name (the UI warns; ids are unique).
 | `destinationSpaceId` | string? | → `spaces` id (which room it belongs in). |
 | `printedAt` | ts? | When its label was exported. |
 
-### 3.9 `activity/{entryId}` — status log (create-only) (S4)
+`HELPER` accounts may read `boxes` (for offline QR scan lookup) and update **only** `status` (plus `name` when advancing an unnamed `PREPARED` box to `PACKED`) alongside creating an `activity` entry. Creating, editing details, or deleting boxes requires `OWNER` or `MEMBER`.
+
+### 3.9 `activity/{entryId}` — box status & critical event log (create-only) (S4)
 | Field | Type | Notes |
 |---|---|---|
-| `boxId` | string | |
-| `boxLabel` | string | The box's name and short code at the time (so the entry still reads well if the box is deleted). |
-| `fromStatus` | enum? | `null` for the entry that creates a box. |
-| `toStatus` | enum | |
-| `source` | enum | `SCAN`, `MANUAL_ENTRY`, `TAP`, `UNDO` |
+| `kind` | enum? | `BOX_STATUS` (default when omitted) or `MOVE_DATE_CHANGED`. |
+| `boxId` | string? | Required for `BOX_STATUS`. |
+| `boxLabel` | string? | Required for `BOX_STATUS`: the box's name and code at the time. |
+| `fromStatus` | enum? | `null` for the entry that creates a box (for `BOX_STATUS`). |
+| `toStatus` | enum? | Required for `BOX_STATUS`. |
+| `source` | enum? | `SCAN`, `MANUAL_ENTRY`, `TAP`, `UNDO` (required for `BOX_STATUS`). |
+| `previousMoveDate` | date? | Optional for `MOVE_DATE_CHANGED` (`YYYY-MM-DD` or `null`). |
+| `newMoveDate` | date? | Optional for `MOVE_DATE_CHANGED` (`YYYY-MM-DD` or `null`). |
 | `at` | ts | Server timestamp. |
 | `by` | string | uid; equals `createdBy`. |
-Entries are never updated or deleted by clients. Entry ids are client UUIDs, so a retried write cannot duplicate.
+Entries are never updated or deleted by clients. Entry ids are client UUIDs, so a retried write cannot duplicate. `HELPER` accounts may create `BOX_STATUS` entries only.
 
 ### 3.10 `tasks/{taskId}` (S5)
 | Field | Type | Notes |
@@ -158,11 +167,11 @@ Each is displayed as `n / planned` and a percentage rounded **down**. `planned =
 
 | Code | Rule |
 |---|---|
-| **Box short code** | 8 characters from the alphabet, generated with a secure random source on the client, displayed `XXXX-XXXX`. Typed input is normalised: uppercase, remove spaces and hyphens, then `O→0`, `I→1`, `L→1`. A normalised code must be exactly 8 alphabet characters or it is invalid. Before saving a new box, check the code against the boxes already known on the device; on the rare synced duplicate, the later-created box is flagged for the user to relabel (never silently changed). |
-| **QR payload** | `SM1-` + the 8 characters, e.g. `SM1-K7M2QD4X` (12 characters, so the QR is small and scans fast). Pattern: `^SM1-[0-9A-HJKMNP-TV-Z]{8}$`. Any other scanned text is "not a Smooth Moves label": it is never stored, logged or opened. |
+| **Box short code** | Per-member initials (`1–3` uppercase ASCII letters `A–Z`, unique per Member in the move) + hyphen + sequential box number starting at `01` (zero-padded to at least 2 digits, up to 4 digits: `01`..`9999`), e.g. `JK-01`, `JK-02`, `JMK-15`, `JK-100`. Pattern: `^[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$`. Typed input is normalised: trim, strip optional `SM1-` prefix (case-insensitive), uppercase, extract `1–3` leading letters and `1–4` trailing digits (converting `O→0`, `I→1`, `L→1` in the digit suffix), reject `0`, and zero-pad numbers `< 10` to 2 digits (`jk1` → `JK-01`). Before saving a new box, allocate `maxExistingForInitials + 1`; on the rare synced duplicate from multi-device offline use by the same member, the later-created box is flagged for relabelling. |
+| **QR payload** | `SM1-` + canonical `shortCode`, e.g. `SM1-JK-01`. Pattern: `^SM1-[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$`. Any other scanned text is "not a Smooth Moves label": it is never stored, logged or opened. |
 | **Rendering** | Real QR encoder (ZXing core), error-correction level M, quiet zone ≥ 4 modules, black modules on white, never tinted. |
 | **Resolution** | A payload or typed code → normalise → find the box by `shortCode` in the **active move**, using the offline cache (works with no network). |
-| **Join code** | 10 characters from the same alphabet, generated **on the server** with a cryptographic random source, shown `XXXXX-XXXXX`, normalised like the box code (length 10). Valid 30 days by default; the owner can rotate it, which cancels the old one immediately. |
+| **Join codes** | Two independent 10-character codes per move from the Crockford base32 alphabet (`memberCode` with `codeType = MEMBER_ROSTER` for claiming a Member Roster slot, and `helperCode` with `codeType = HELPER` for joining as a restricted Helper), generated **on the server** with a cryptographic random source, shown `XXXXX-XXXXX`, normalised by uppercasing, removing spaces/hyphens, and mapping `O→0`, `I/L→1` (length 10). Valid 30 days by default; the owner can rotate either code independently, cancelling the old one immediately. |
 
 Machine-readable examples: `test-vectors.json` (`normalise`, `qrPayload`). Both the backend and the app must pass them.
 

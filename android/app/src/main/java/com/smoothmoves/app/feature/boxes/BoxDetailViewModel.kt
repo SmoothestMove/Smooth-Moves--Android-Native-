@@ -16,8 +16,10 @@ import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Member
+import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.domain.model.Person
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import com.smoothmoves.app.domain.rules.BoxStatus
 import com.smoothmoves.app.domain.rules.StatusRules
@@ -36,6 +38,7 @@ data class PendingStatusJump(
 )
 
 data class BoxDetailUiState(
+    val role: MoveRole = MoveRole.MEMBER,
     val box: Box? = null,
     val isBoxLoaded: Boolean = false,
     val isDuplicateShortCode: Boolean = false,
@@ -51,7 +54,10 @@ data class BoxDetailUiState(
     val advanceNameInput: String = "",
     val showReplaceDuplicateConfirm: Boolean = false,
     val pendingUndo: BoxesUndoAction? = null,
-)
+) {
+    val isHelper: Boolean
+        get() = role.isHelper
+}
 
 class BoxDetailViewModel(
     private val moveId: String,
@@ -62,6 +68,7 @@ class BoxDetailViewModel(
     private val spaceRepository: SpaceRepository,
     memberRepository: MemberRepository,
     private val onBoxDeletedNavigateBack: () -> Unit,
+    private val role: MoveRole = MoveRole.MEMBER,
 ) : ViewModel() {
 
     private data class LocalEditState(
@@ -99,9 +106,10 @@ class BoxDetailViewModel(
         }
 
         BoxDetailUiState(
+            role = role,
             box = box,
             isBoxLoaded = true,
-            isDuplicateShortCode = box != null && BoxLookupRules.isLaterDuplicate(box, boxes),
+            isDuplicateShortCode = !role.isHelper && box != null && BoxLookupRules.isLaterDuplicate(box, boxes),
             editedName = local.editedName ?: box?.name.orEmpty(),
             editedNotes = local.editedNotes ?: box?.notes.orEmpty(),
             newItemInput = local.newItemInput,
@@ -118,7 +126,7 @@ class BoxDetailViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = BoxDetailUiState(),
+        initialValue = BoxDetailUiState(role = role),
     )
 
     fun onNameChange(value: String) {
@@ -130,6 +138,7 @@ class BoxDetailViewModel(
     }
 
     fun saveNameAndNotes() {
+        if (role.isHelper) return
         val currentBox = uiState.value.box ?: return
         val newName = uiState.value.editedName.trim()
         val newNotes = uiState.value.editedNotes
@@ -143,6 +152,7 @@ class BoxDetailViewModel(
     }
 
     fun selectPerson(personId: String?) {
+        if (role.isHelper) return
         val currentBox = uiState.value.box ?: return
         boxRepository.updateBox(
             moveId = moveId,
@@ -153,6 +163,7 @@ class BoxDetailViewModel(
     }
 
     fun selectSpace(spaceId: String?) {
+        if (role.isHelper) return
         val currentBox = uiState.value.box ?: return
         boxRepository.updateBox(
             moveId = moveId,
@@ -187,7 +198,12 @@ class BoxDetailViewModel(
         return newId
     }
 
-    fun createSpaceInline(name: String, kind: SpaceKind, color: ColorKey): String {
+    fun createSpaceInline(
+        name: String,
+        kind: SpaceKind,
+        color: ColorKey,
+        icon: String = SpaceIcon.OTHER_ROOM.storageKey,
+    ): String {
         val newId = Ids.newId()
         spaceRepository.createSpace(
             moveId = moveId,
@@ -195,6 +211,7 @@ class BoxDetailViewModel(
             name = name,
             kind = kind,
             color = color,
+            icon = icon,
             actorUid = currentUid,
         )
         selectSpace(newId)
@@ -206,6 +223,7 @@ class BoxDetailViewModel(
     }
 
     fun addItem() {
+        if (role.isHelper) return
         val currentBox = uiState.value.box ?: return
         val itemText = localEdit.value.newItemInput.trim()
         if (itemText.isEmpty() || currentBox.items.size >= Box.MAX_ITEMS_COUNT) return
@@ -220,6 +238,7 @@ class BoxDetailViewModel(
     }
 
     fun removeItemAt(index: Int) {
+        if (role.isHelper) return
         val currentBox = uiState.value.box ?: return
         if (index !in currentBox.items.indices) return
         val updatedItems = currentBox.items.filterIndexed { idx, _ -> idx != index }
@@ -353,9 +372,20 @@ class BoxDetailViewModel(
     }
 
     fun confirmReplaceDuplicateCode() {
-        val currentBox = uiState.value.box ?: return
+        if (role.isHelper) return
+        val currentState = uiState.value
+        val currentBox = currentState.box ?: return
         val existing = allBoxesCache.value.map { it.shortCode }.toSet()
-        val freshCode = Codes.newShortCode(existing)
+        val assignedPerson = currentBox.personId?.let { id -> currentState.people.firstOrNull { it.id == id } }
+        val codePrefix = currentBox.shortCode.substringBefore('-', "")
+        val currentMember = currentState.membersByUid[currentUid]
+        val resolvedInitials = listOfNotNull(
+            assignedPerson?.initials,
+            codePrefix.takeIf { it.isNotEmpty() },
+            currentMember?.initials,
+            currentMember?.displayName?.let(Codes::deriveInitials),
+        ).firstNotNullOfOrNull(Codes::normaliseInitials) ?: "SM"
+        val freshCode = Codes.nextSequentialBoxCode(resolvedInitials, existing)
         localEdit.update { it.copy(showReplaceDuplicateConfirm = false) }
         boxRepository.updateBox(
             moveId = moveId,
@@ -366,6 +396,7 @@ class BoxDetailViewModel(
     }
 
     fun deleteBox() {
+        if (role.isHelper) return
         val currentBox = uiState.value.box ?: return
         boxRepository.deleteBox(moveId = moveId, boxId = currentBox.id)
         viewModelScope.launch {
@@ -383,6 +414,7 @@ class BoxDetailViewModel(
             spaceRepository: SpaceRepository,
             memberRepository: MemberRepository,
             onBoxDeletedNavigateBack: () -> Unit,
+            role: MoveRole = MoveRole.MEMBER,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -395,6 +427,7 @@ class BoxDetailViewModel(
                     spaceRepository = spaceRepository,
                     memberRepository = memberRepository,
                     onBoxDeletedNavigateBack = onBoxDeletedNavigateBack,
+                    role = role,
                 ) as T
             }
         }

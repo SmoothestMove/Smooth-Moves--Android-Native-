@@ -1,5 +1,6 @@
 package com.smoothmoves.app.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,8 @@ fun PersonPicker(
     onSelectPersonId: (String?) -> Unit,
     onCreatePersonInline: (name: String, initials: String, color: ColorKey, linkToMe: Boolean) -> String,
     modifier: Modifier = Modifier,
+    @StringRes labelRes: Int = R.string.picker_person_label,
+    allowUnassigned: Boolean = true,
 ) {
     var showChooser by rememberSaveable { mutableStateOf(false) }
     var inlineFormDraft by remember { mutableStateOf<PersonFormDraft?>(null) }
@@ -73,7 +76,7 @@ fun PersonPicker(
     val selectedPerson = people.firstOrNull { it.id == selectedPersonId }
     val selectablePeople = remember(people, selectedPersonId) {
         people.filter { !it.isArchived || it.id == selectedPersonId }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareByDescending<Person> { it.isMemberRole }.thenBy { it.name.lowercase() })
     }
 
     Column(
@@ -81,7 +84,7 @@ fun PersonPicker(
         verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs),
     ) {
         Text(
-            text = stringResource(R.string.picker_person_label),
+            text = stringResource(labelRes),
             style = MaterialTheme.typography.titleSmall,
         )
         OutlinedButton(
@@ -118,7 +121,7 @@ fun PersonPicker(
     if (showChooser) {
         AlertDialog(
             onDismissRequest = { showChooser = false },
-            title = { Text(text = stringResource(R.string.picker_person_label)) },
+            title = { Text(text = stringResource(labelRes)) },
             text = {
                 Column(
                     modifier = Modifier
@@ -126,14 +129,16 @@ fun PersonPicker(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
                 ) {
-                    PickerOptionRow(
-                        label = stringResource(R.string.picker_person_unassigned),
-                        isSelected = selectedPersonId == null,
-                        onClick = {
-                            onSelectPersonId(null)
-                            showChooser = false
-                        },
-                    )
+                    if (allowUnassigned) {
+                        PickerOptionRow(
+                            label = stringResource(R.string.picker_person_unassigned),
+                            isSelected = selectedPersonId == null,
+                            onClick = {
+                                onSelectPersonId(null)
+                                showChooser = false
+                            },
+                        )
+                    }
                     selectablePeople.forEach { person ->
                         val label = personDisplayName(person)
                         PickerOptionRow(
@@ -215,7 +220,7 @@ fun SpacePicker(
     spaces: List<Space>,
     selectedSpaceId: String?,
     onSelectSpaceId: (String?) -> Unit,
-    onCreateSpaceInline: (name: String, kind: SpaceKind, color: ColorKey) -> String,
+    onCreateSpaceInline: (name: String, kind: SpaceKind, color: ColorKey, icon: String) -> String,
     modifier: Modifier = Modifier,
 ) {
     var showChooser by rememberSaveable { mutableStateOf(false) }
@@ -249,7 +254,7 @@ fun SpacePicker(
             ) {
                 if (selectedSpace != null) {
                     SpaceColorBadge(
-                        iconRes = SmoothMovesIcons.Room,
+                        iconRes = SmoothMovesIcons.forSpaceIcon(selectedSpace.icon),
                         colorKey = selectedSpace.color,
                     )
                     Text(
@@ -292,7 +297,7 @@ fun SpacePicker(
                             isSelected = space.id == selectedSpaceId,
                             leading = {
                                 SpaceColorBadge(
-                                    iconRes = SmoothMovesIcons.Room,
+                                    iconRes = SmoothMovesIcons.forSpaceIcon(space.icon),
                                     colorKey = space.color,
                                 )
                             },
@@ -333,13 +338,17 @@ fun SpacePicker(
         val duplicateWarning = draft.name.trim().isNotEmpty() && spaces.any {
             it.name.equals(draft.name.trim(), ignoreCase = true)
         }
+        val takenIcons = remember(spaces, draft.editingSpaceId) {
+            spaces.filter { !it.isArchived && it.id != draft.editingSpaceId }.map { it.icon }.toSet()
+        }
         SpaceEditorFormDialog(
             draft = draft,
             hasDuplicateNameWarning = duplicateWarning,
+            takenSpaceIcons = takenIcons,
             onDraftChange = { inlineFormDraft = it },
             onDismiss = { inlineFormDraft = null },
             onSave = {
-                val checked = draft.validated()
+                val checked = draft.validated(takenIcons)
                 if (checked.hasValidationErrors) {
                     inlineFormDraft = checked
                 } else {
@@ -347,6 +356,7 @@ fun SpacePicker(
                         checked.name.trim(),
                         checked.kind,
                         checked.color,
+                        checked.icon.storageKey,
                     )
                     onSelectSpaceId(createdId)
                     inlineFormDraft = null

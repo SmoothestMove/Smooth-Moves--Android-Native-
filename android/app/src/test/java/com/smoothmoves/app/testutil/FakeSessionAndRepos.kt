@@ -11,12 +11,18 @@ import com.smoothmoves.app.data.session.AuthUser
 import com.smoothmoves.app.data.session.CreatedMovePayload
 import com.smoothmoves.app.data.session.FunctionError
 import com.smoothmoves.app.data.session.FunctionsClient
+import com.smoothmoves.app.data.session.InspectedJoinCode
 import com.smoothmoves.app.data.session.NetworkMonitor
+import com.smoothmoves.app.data.session.RosterManageAction
+import com.smoothmoves.app.data.session.RosterSlotSpec
 import com.smoothmoves.app.data.session.SessionStore
+import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.JoinCodeInfo
+import com.smoothmoves.app.domain.model.JoinCodeType
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRef
+import com.smoothmoves.app.domain.model.RosterMember
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,30 +145,93 @@ class FakeAuthRepository(
 
 class FakeFunctionsClient : FunctionsClient {
     var createMoveResult: AppResult<CreatedMovePayload, FunctionError> =
-        AppResult.Success(CreatedMovePayload(moveId = "move-new", joinCode = "K7M2QD4X9B"))
+        AppResult.Success(
+            CreatedMovePayload(
+                moveId = "move-new",
+                joinCode = "K7M2QD4X9B",
+                memberCode = "M8N3RP5Y2C",
+                helperCode = "K7M2QD4X9B",
+            ),
+        )
+    var inspectJoinCodeResult: AppResult<InspectedJoinCode, FunctionError>? = null
     var joinMoveResult: AppResult<String, FunctionError> = AppResult.Success("move-joined")
     var rotateCodeResult: AppResult<String, FunctionError> = AppResult.Success("9BC3TV8Z2M")
+    var manageRosterResult: AppResult<Unit, FunctionError> = AppResult.Success(Unit)
     var removeMemberResult: AppResult<Unit, FunctionError> = AppResult.Success(Unit)
     var leaveMoveResult: AppResult<Unit, FunctionError> = AppResult.Success(Unit)
     var deleteMoveResult: AppResult<Unit, FunctionError> = AppResult.Success(Unit)
     var updateNameResult: AppResult<Unit, FunctionError> = AppResult.Success(Unit)
     var deleteAccountResult: AppResult<Unit, FunctionError> = AppResult.Success(Unit)
 
+    var lastCreatedRoster: List<RosterSlotSpec> = emptyList()
+        private set
+    var lastCreatedInitials: String? = null
+        private set
     var lastJoinedNormalisedCode: String? = null
+        private set
+    var lastJoinedRosterId: String? = null
+        private set
+    var lastRotatedCodeType: JoinCodeType? = null
+        private set
+    var lastUpdatedName: String? = null
+        private set
+    var lastUpdatedInitials: String? = null
         private set
     var deletedMoveIds: MutableList<String> = mutableListOf()
 
     override suspend fun createMove(
         name: String,
         moveDate: String?,
-    ): AppResult<CreatedMovePayload, FunctionError> = createMoveResult
+        creatorInitials: String?,
+        roster: List<RosterSlotSpec>,
+    ): AppResult<CreatedMovePayload, FunctionError> {
+        lastCreatedInitials = creatorInitials
+        lastCreatedRoster = roster
+        return createMoveResult
+    }
 
-    override suspend fun joinMove(normalisedCode: String): AppResult<String, FunctionError> {
+    override suspend fun inspectJoinCode(normalisedCode: String): AppResult<InspectedJoinCode, FunctionError> {
+        val explicit = inspectJoinCodeResult
+        if (explicit != null) return explicit
+        return when (val joinRes = joinMoveResult) {
+            is AppResult.Success -> AppResult.Success(
+                InspectedJoinCode(
+                    moveId = joinRes.value,
+                    moveName = "Joined Move",
+                    codeType = JoinCodeType.HELPER,
+                    alreadyJoinedRole = null,
+                    unclaimedRoster = emptyList(),
+                ),
+            )
+            is AppResult.Failure -> AppResult.Failure(joinRes.error)
+        }
+    }
+
+    override suspend fun joinMove(
+        normalisedCode: String,
+        rosterId: String?,
+    ): AppResult<String, FunctionError> {
         lastJoinedNormalisedCode = normalisedCode
+        lastJoinedRosterId = rosterId
         return joinMoveResult
     }
 
-    override suspend fun rotateJoinCode(moveId: String): AppResult<String, FunctionError> = rotateCodeResult
+    override suspend fun rotateJoinCode(
+        moveId: String,
+        codeType: JoinCodeType,
+    ): AppResult<String, FunctionError> {
+        lastRotatedCodeType = codeType
+        return rotateCodeResult
+    }
+
+    override suspend fun manageRosterSlot(
+        moveId: String,
+        action: RosterManageAction,
+        rosterId: String?,
+        name: String?,
+        initials: String?,
+        color: ColorKey?,
+    ): AppResult<Unit, FunctionError> = manageRosterResult
 
     override suspend fun removeMember(moveId: String, memberUid: String): AppResult<Unit, FunctionError> =
         removeMemberResult
@@ -176,7 +245,14 @@ class FakeFunctionsClient : FunctionsClient {
         return deleteMoveResult
     }
 
-    override suspend fun updateDisplayName(name: String): AppResult<Unit, FunctionError> = updateNameResult
+    override suspend fun updateDisplayName(
+        name: String,
+        initials: String?,
+    ): AppResult<Unit, FunctionError> {
+        lastUpdatedName = name
+        lastUpdatedInitials = initials
+        return updateNameResult
+    }
 
     override suspend fun deleteAccount(): AppResult<Unit, FunctionError> = deleteAccountResult
 }
@@ -219,7 +295,11 @@ class FakeMoveRepository : MoveRepository {
 
 class FakeMemberRepository : MemberRepository {
     val membersByMoveId = MutableStateFlow<Map<String, List<Member>>>(emptyMap())
+    val rosterByMoveId = MutableStateFlow<Map<String, List<RosterMember>>>(emptyMap())
 
     override fun observeMembers(moveId: String): Flow<List<Member>> =
         membersByMoveId.map { it[moveId].orEmpty() }
+
+    override fun observeRoster(moveId: String): Flow<List<RosterMember>> =
+        rosterByMoveId.map { it[moveId].orEmpty() }
 }

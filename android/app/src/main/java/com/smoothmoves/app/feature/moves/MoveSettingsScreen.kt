@@ -12,9 +12,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.annotation.StringRes
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,16 +39,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.R
 import com.smoothmoves.app.core.Money
+import com.smoothmoves.app.domain.model.JoinCodeType
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.MoveRole
 import com.smoothmoves.app.feature.budget.SetBudgetTotalDialog
 import com.smoothmoves.app.ui.components.CenteredScreenPane
 import com.smoothmoves.app.ui.components.MoveDatePickerDialog
+import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SemanticBanner
 import com.smoothmoves.app.ui.components.UpdateTaskDatesConfirmDialog
@@ -73,9 +81,14 @@ fun MoveSettingsRoute(
         onBudgetTotalInputChange = viewModel::onBudgetTotalInputChange,
         onSaveBudgetTotal = viewModel::saveBudgetTotal,
         onClearBudgetTotal = viewModel::clearBudgetTotal,
-        onRequestRotateCode = viewModel::requestRotateJoinCode,
+        onRequestRotateCode = { viewModel.requestRotateJoinCode(JoinCodeType.MEMBER_ROSTER) },
+        onRequestRotateCodeByType = viewModel::requestRotateJoinCode,
         onDismissRotateCode = viewModel::dismissRotateJoinCode,
         onConfirmRotateCode = viewModel::confirmRotateJoinCode,
+        onRosterNameInputChange = viewModel::onRosterNameInputChange,
+        onRosterInitialsInputChange = viewModel::onRosterInitialsInputChange,
+        onAddRosterSlot = viewModel::addRosterMemberSlot,
+        onRemoveRosterSlot = viewModel::removeRosterMemberSlot,
         onRequestRemoveMember = viewModel::requestRemoveMember,
         onDismissRemoveMember = viewModel::dismissRemoveMember,
         onConfirmRemoveMember = viewModel::confirmRemoveMember,
@@ -106,9 +119,14 @@ fun MoveSettingsScreen(
     onBudgetTotalInputChange: (String) -> Unit = {},
     onSaveBudgetTotal: () -> Unit = {},
     onClearBudgetTotal: () -> Unit = {},
-    onRequestRotateCode: () -> Unit,
+    onRequestRotateCode: () -> Unit = {},
+    onRequestRotateCodeByType: (JoinCodeType) -> Unit = { onRequestRotateCode() },
     onDismissRotateCode: () -> Unit,
     onConfirmRotateCode: () -> Unit,
+    onRosterNameInputChange: (String) -> Unit = {},
+    onRosterInitialsInputChange: (String) -> Unit = {},
+    onAddRosterSlot: () -> Unit = {},
+    onRemoveRosterSlot: (String) -> Unit = {},
     onRequestRemoveMember: (Member) -> Unit,
     onDismissRemoveMember: () -> Unit,
     onConfirmRemoveMember: () -> Unit,
@@ -174,89 +192,132 @@ fun MoveSettingsScreen(
                 text = stringResource(R.string.settings_move_section),
                 style = MaterialTheme.typography.titleLarge,
             )
-            OutlinedTextField(
-                value = state.editedName,
-                onValueChange = onNameChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SmoothMovesTargets.tier2),
-                label = { Text(text = stringResource(R.string.moves_field_move_name)) },
-                singleLine = true,
-                isError = state.nameErrorRes != null,
-                supportingText = state.nameErrorRes?.let { err -> { Text(text = stringResource(err)) } },
-            )
-            Button(
-                onClick = onSaveName,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SmoothMovesTargets.tier2),
-            ) {
-                Text(text = stringResource(R.string.settings_save_name))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = { showDatePicker = true },
+            if (state.isFullMember) {
+                OutlinedTextField(
+                    value = state.editedName,
+                    onValueChange = onNameChange,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    label = { Text(text = stringResource(R.string.moves_field_move_name)) },
+                    singleLine = true,
+                    isError = state.nameErrorRes != null,
+                    supportingText = state.nameErrorRes?.let { err -> { Text(text = stringResource(err)) } },
+                )
+                Button(
+                    onClick = onSaveName,
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(min = SmoothMovesTargets.tier2),
                 ) {
-                    val currentDate = state.move?.moveDate
-                    val dateText = if (!currentDate.isNullOrBlank()) {
+                    Text(text = stringResource(R.string.settings_save_name))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                    ) {
+                        val currentDate = state.move?.moveDate
+                        val dateText = if (!currentDate.isNullOrBlank()) {
+                            stringResource(R.string.moves_selected_date_format, currentDate)
+                        } else {
+                            stringResource(R.string.moves_pick_date_optional)
+                        }
+                        Text(text = dateText)
+                    }
+                    if (!state.move?.moveDate.isNullOrBlank()) {
+                        TextButton(
+                            onClick = { onMoveDateChange(null) },
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = SmoothMovesTargets.floor,
+                                minHeight = SmoothMovesTargets.floor,
+                            ),
+                        ) {
+                            Text(text = stringResource(R.string.moves_clear_date))
+                        }
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.settings_currency_format, state.move?.currency ?: "USD"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                OutlinedButton(
+                    onClick = onOpenBudgetTotal,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    val currency = state.move?.currency ?: Money.DEFAULT_CURRENCY
+                    val totalMinor = state.move?.budgetTotalMinor
+                    val label = if (totalMinor != null && totalMinor > 0L) {
+                        stringResource(
+                            R.string.budget_total_value_format,
+                            Money.formatCurrency(totalMinor, currencyCode = currency),
+                        )
+                    } else {
+                        stringResource(R.string.budget_set_total_card_title)
+                    }
+                    Text(text = label)
+                }
+            } else {
+                Text(
+                    text = state.move?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.moves_unnamed_fallback),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                val currentDate = state.move?.moveDate
+                Text(
+                    text = if (!currentDate.isNullOrBlank()) {
                         stringResource(R.string.moves_selected_date_format, currentDate)
                     } else {
-                        stringResource(R.string.moves_pick_date_optional)
-                    }
-                    Text(text = dateText)
-                }
-                if (!state.move?.moveDate.isNullOrBlank()) {
-                    TextButton(
-                        onClick = { onMoveDateChange(null) },
-                        modifier = Modifier.defaultMinSize(
-                            minWidth = SmoothMovesTargets.floor,
-                            minHeight = SmoothMovesTargets.floor,
-                        ),
-                    ) {
-                        Text(text = stringResource(R.string.moves_clear_date))
-                    }
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.settings_currency_format, state.move?.currency ?: "USD"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            OutlinedButton(
-                onClick = onOpenBudgetTotal,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SmoothMovesTargets.tier2),
-            ) {
-                val currency = state.move?.currency ?: Money.DEFAULT_CURRENCY
-                val totalMinor = state.move?.budgetTotalMinor
-                val label = if (totalMinor != null && totalMinor > 0L) {
-                    stringResource(
-                        R.string.budget_total_value_format,
-                        Money.formatCurrency(totalMinor, currencyCode = currency),
-                    )
-                } else {
-                    stringResource(R.string.budget_set_total_card_title)
-                }
-                Text(text = label)
+                        stringResource(R.string.moves_role_no_date_format, stringResource(R.string.role_helper))
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        if (state.isOwner) {
-            JoinCodeSectionCard(
-                state = state,
+        if (state.isFullMember) {
+            DualCodeSectionCard(
+                titleRes = R.string.settings_member_code_section,
+                bodyRes = R.string.settings_member_code_body,
+                shareFormatRes = R.string.settings_share_member_code_text,
+                formattedCode = state.formattedMemberCode,
+                expiresDate = state.memberCodeExpiresDate,
+                canRotate = state.isOwner && state.isOnline && !state.isSubmitting,
+                showRotateButton = state.isOwner,
                 context = context,
-                onRequestRotateCode = onRequestRotateCode,
+                onRequestRotate = { onRequestRotateCodeByType(JoinCodeType.MEMBER_ROSTER) },
+            )
+
+            DualCodeSectionCard(
+                titleRes = R.string.settings_helper_code_section,
+                bodyRes = R.string.settings_helper_code_body,
+                shareFormatRes = R.string.settings_share_helper_code_text,
+                formattedCode = state.formattedHelperCode,
+                expiresDate = state.helperCodeExpiresDate,
+                canRotate = state.isOwner && state.isOnline && !state.isSubmitting,
+                showRotateButton = state.isOwner,
+                context = context,
+                onRequestRotate = { onRequestRotateCodeByType(JoinCodeType.HELPER) },
+            )
+
+            RosterManagementCard(
+                state = state,
+                onRosterNameInputChange = onRosterNameInputChange,
+                onRosterInitialsInputChange = onRosterInitialsInputChange,
+                onAddRosterSlot = onAddRosterSlot,
+                onRemoveRosterSlot = onRemoveRosterSlot,
             )
         }
 
@@ -366,26 +427,34 @@ fun MoveSettingsScreen(
 }
 
 @Composable
-private fun JoinCodeSectionCard(
-    state: MoveSettingsUiState,
+private fun DualCodeSectionCard(
+    @StringRes titleRes: Int,
+    @StringRes bodyRes: Int,
+    @StringRes shareFormatRes: Int,
+    formattedCode: String?,
+    expiresDate: String?,
+    canRotate: Boolean,
+    showRotateButton: Boolean,
     context: Context,
-    onRequestRotateCode: () -> Unit,
+    onRequestRotate: () -> Unit,
 ) {
-    val shareTemplate = stringResource(
-        R.string.settings_share_code_text,
-        state.formattedJoinCode.orEmpty(),
-    )
+    val shareTemplate = stringResource(shareFormatRes, formattedCode.orEmpty())
     SectionCard {
         Text(
-            text = stringResource(R.string.settings_join_code_section),
+            text = stringResource(titleRes),
             style = MaterialTheme.typography.titleLarge,
         )
-        state.formattedJoinCode?.let { code ->
+        Text(
+            text = stringResource(bodyRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        formattedCode?.let { code ->
             Text(
                 text = code,
                 style = MaterialTheme.typography.headlineMedium,
             )
-            state.joinCodeExpiresDate?.let { exp ->
+            expiresDate?.let { exp ->
                 Text(
                     text = stringResource(R.string.settings_join_code_expires_format, exp),
                     style = MaterialTheme.typography.bodyMedium,
@@ -425,14 +494,125 @@ private fun JoinCodeSectionCard(
                 }
             }
         }
-        OutlinedButton(
-            onClick = onRequestRotateCode,
-            enabled = state.isOnline && !state.isSubmitting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = SmoothMovesTargets.tier2),
-        ) {
-            Text(text = stringResource(R.string.action_rotate_code))
+        if (showRotateButton) {
+            OutlinedButton(
+                onClick = onRequestRotate,
+                enabled = canRotate,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.tier2),
+            ) {
+                Text(text = stringResource(R.string.action_rotate_code))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RosterManagementCard(
+    state: MoveSettingsUiState,
+    onRosterNameInputChange: (String) -> Unit,
+    onRosterInitialsInputChange: (String) -> Unit,
+    onAddRosterSlot: () -> Unit,
+    onRemoveRosterSlot: (String) -> Unit,
+) {
+    SectionCard {
+        Text(
+            text = stringResource(R.string.settings_roster_section),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        if (state.roster.isEmpty()) {
+            Text(
+                text = stringResource(R.string.settings_roster_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            state.roster.forEach { slot ->
+                val label = if (slot.isClaimed) {
+                    stringResource(R.string.settings_roster_claimed_badge, slot.name, slot.initials)
+                } else {
+                    stringResource(R.string.settings_roster_unclaimed_badge, slot.name, slot.initials)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.floor),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PersonColorAvatar(initials = slot.initials, colorKey = slot.color)
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    if (state.isOwner && !slot.isClaimed) {
+                        IconButton(
+                            onClick = { onRemoveRosterSlot(slot.id) },
+                            enabled = state.isOnline && !state.isSubmitting,
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = SmoothMovesTargets.floor,
+                                minHeight = SmoothMovesTargets.floor,
+                            ),
+                        ) {
+                            Icon(
+                                painter = painterResource(SmoothMovesIcons.Delete),
+                                contentDescription = stringResource(R.string.action_remove_roster_slot, slot.name),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (state.isOwner) {
+            state.rosterErrorRes?.let { errRes ->
+                SemanticBanner(
+                    iconRes = SmoothMovesIcons.Error,
+                    messageRes = errRes,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = state.rosterNameInput,
+                    onValueChange = onRosterNameInputChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    label = { Text(text = stringResource(R.string.moves_roster_member_name)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = state.rosterInitialsInput,
+                    onValueChange = onRosterInitialsInputChange,
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    label = { Text(text = stringResource(R.string.moves_roster_member_initials)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                )
+            }
+            OutlinedButton(
+                onClick = onAddRosterSlot,
+                enabled = state.isOnline && !state.isSubmitting && state.rosterNameInput.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.tier2),
+            ) {
+                Text(text = stringResource(R.string.moves_roster_add_slot))
+            }
         }
     }
 }
@@ -455,7 +635,11 @@ private fun MembersSectionCard(
                 member.displayName
             }
             val roleText = stringResource(
-                if (member.role == MoveRole.OWNER) R.string.role_owner else R.string.role_member,
+                when (member.role) {
+                    MoveRole.OWNER -> R.string.role_owner
+                    MoveRole.HELPER -> R.string.role_helper
+                    MoveRole.MEMBER, MoveRole.UNKNOWN -> R.string.role_member
+                },
             )
             Row(
                 modifier = Modifier

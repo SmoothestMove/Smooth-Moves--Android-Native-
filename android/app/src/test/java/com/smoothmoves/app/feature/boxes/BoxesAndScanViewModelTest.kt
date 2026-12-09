@@ -64,7 +64,7 @@ class BoxesAndScanViewModelTest {
     fun V_BOX_01_forwardByOneCallsRepositoryOnceWhileSkipAndBackwardRequireConfirmation() = runTest(testDispatcher) {
         val initialBox = Box(
             id = "box-1",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "Kitchen 3",
             items = listOf("Plates"),
             notes = "",
@@ -121,7 +121,7 @@ class BoxesAndScanViewModelTest {
     fun V_BOX_02_undoAppliesReverseStatusChangeWithUndoSourceAndPreservesBothHistoryEntries() = runTest(testDispatcher) {
         val initialBox = Box(
             id = "box-undo",
-            shortCode = "9BC3TV8Z",
+            shortCode = "AL-02",
             name = "Books",
             items = emptyList(),
             notes = "",
@@ -165,7 +165,7 @@ class BoxesAndScanViewModelTest {
     fun V_BOX_03_quickScanUnnamedPreparedBoxPromptsForNameAndSavesWithPackedStatus() = runTest(testDispatcher) {
         val unnamedPrepared = Box(
             id = "box-prep",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "",
             items = emptyList(),
             notes = "",
@@ -186,7 +186,7 @@ class BoxesAndScanViewModelTest {
         )
         scanVm.setMode(ScanMode.MOVE_FORWARD)
 
-        scanVm.onBarcodeDetected("SM1-K7M2QD4X")
+        scanVm.onBarcodeDetected("SM1-JK-01")
         assertNotNull("Unnamed PREPARED box must prompt for a name", scanVm.uiState.value.unnamedBoxPromptTarget)
         assertEquals(0, boxRepo.changeBoxStatusCallCount)
         assertEquals(BoxStatus.PREPARED, boxRepo.boxesFlow.value.single().status)
@@ -208,7 +208,7 @@ class BoxesAndScanViewModelTest {
     fun S1_03_and_S1_04_scannerDebouncesSamePayloadFor1500msAndRejectsNonSmoothMovesQr() = runTest(testDispatcher) {
         val box = Box(
             id = "box-scan",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "Hall Closet",
             items = emptyList(),
             notes = "",
@@ -231,11 +231,11 @@ class BoxesAndScanViewModelTest {
         scanVm.setMode(ScanMode.MOVE_FORWARD)
 
         // Same QR held in view for < 1.5 s produces only ONE advance (PACKED -> LOADED)
-        scanVm.onBarcodeDetected("SM1-K7M2QD4X")
+        scanVm.onBarcodeDetected("SM1-JK-01")
         clock.advanceMillis(500L)
-        scanVm.onBarcodeDetected("SM1-K7M2QD4X")
+        scanVm.onBarcodeDetected("SM1-JK-01")
         clock.advanceMillis(900L)
-        scanVm.onBarcodeDetected("SM1-K7M2QD4X")
+        scanVm.onBarcodeDetected("SM1-JK-01")
         assertEquals(1, boxRepo.changeBoxStatusCallCount)
         assertEquals(BoxStatus.LOADED, boxRepo.boxesFlow.value.single().status)
 
@@ -258,7 +258,7 @@ class BoxesAndScanViewModelTest {
         // S4.5: Divergent box status is repaired to latest ActivityEntry.toStatus
         val staleBox = Box(
             id = "box-stale",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "Stale Box",
             items = emptyList(),
             notes = "",
@@ -271,7 +271,7 @@ class BoxesAndScanViewModelTest {
         val latestActivity = ActivityEntry(
             id = "act-latest",
             boxId = "box-stale",
-            boxLabel = "Stale Box (K7M2-QD4X)",
+            boxLabel = "Stale Box (JK-01)",
             fromStatus = BoxStatus.LOADED,
             toStatus = BoxStatus.DELIVERED,
             source = ActivitySource.SCAN,
@@ -320,13 +320,17 @@ class BoxesAndScanViewModelTest {
             spaceRepository = FakeSpaceRepository(),
             labelPdfExporter = fakeExporter,
             onBoxQuickCreated = {},
+            userInitialsFallback = "JK",
         )
         labelsVm.onCountInputChange("120")
         assertEquals(10, labelsVm.uiState.value.pagePreviewCount)
+        assertEquals("JK-01", labelsVm.uiState.value.nextCodePreview)
         labelsVm.submitGenerateLabelsAndPdf()
 
         assertEquals(120, batchRepo.boxesFlow.value.size)
         assertEquals(120, batchRepo.boxesFlow.value.map { it.shortCode }.toSet().size)
+        assertEquals("JK-01", batchRepo.boxesFlow.value.first().shortCode)
+        assertEquals("JK-120", batchRepo.boxesFlow.value.last().shortCode)
         assertTrue(batchRepo.boxesFlow.value.all { it.status == BoxStatus.PREPARED && it.printedAt != null })
         assertEquals(10, labelsVm.uiState.value.generatedSheet?.pageCount)
 

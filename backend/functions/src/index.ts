@@ -6,8 +6,10 @@ if (getApps().length === 0) {
 
 export {
   createMove,
+  inspectJoinCode,
   joinMove,
   rotateJoinCode,
+  manageRosterSlot,
   removeMember,
   leaveMove,
   deleteMove,

@@ -29,6 +29,8 @@ const MOVE_B = "22222222-2222-4222-8222-222222222222";
 
 const OWNER_UID = "user-owner-a";
 const MEMBER_UID = "user-member-a";
+const HELPER_UID = "user-helper-a";
+const HELPER_PERSON_ID = "33333333-3333-4333-8333-333333333333";
 const OUTSIDER_UID = "user-outsider";
 
 function newUuid(): string {
@@ -110,8 +112,28 @@ async function seedBaseMoves(): Promise<void> {
     await setDoc(doc(db, "moves", MOVE_A, "members", MEMBER_UID), {
       role: "MEMBER",
       displayName: "Sam",
+      initials: "SM",
       joinedAt: fixedTime,
       linkedPersonId: null,
+    });
+    await setDoc(doc(db, "moves", MOVE_A, "members", HELPER_UID), {
+      role: "HELPER",
+      displayName: "Pat Helper",
+      initials: "PH",
+      joinedAt: fixedTime,
+      linkedPersonId: HELPER_PERSON_ID,
+    });
+    await setDoc(doc(db, "moves", MOVE_A, "roster", "44444444-4444-4444-8444-444444444444"), {
+      name: "Taylor",
+      initials: "TY",
+      color: "PURPLE",
+      personId: "55555555-5555-4555-8555-555555555555",
+      claimedByUid: null,
+      claimedAt: null,
+      createdAt: fixedTime,
+      createdBy: OWNER_UID,
+      updatedAt: fixedTime,
+      updatedBy: OWNER_UID,
     });
     await setDoc(doc(db, "moves", MOVE_A, "private", "join"), {
       code: "AB12CD34XZ",
@@ -175,6 +197,7 @@ function validSpacePayload(uid: string) {
     name: "Kitchen",
     kind: "ROOM",
     color: "BLUE",
+    icon: "kitchen",
     archivedAt: null,
     ...clientProvenance(uid),
   };
@@ -182,7 +205,7 @@ function validSpacePayload(uid: string) {
 
 function validBoxPayload(uid: string) {
   return {
-    shortCode: "K7M2QD4X",
+    shortCode: "JK-01",
     name: "Pots and Pans",
     items: ["Skillet", "Saucepan"],
     notes: "Heavy bottom",
@@ -444,12 +467,16 @@ describe("Smooth Moves Firestore Security Rules", () => {
       );
     });
 
-    it("R-AUTH-12: a member reads private/join; the owner reads it -> member denied, owner allowed", async () => {
+    it("R-AUTH-12: owner and full member read private/join; helper and outsider denied", async () => {
       const memberDb = dbFor(MEMBER_UID);
       const ownerDb = dbFor(OWNER_UID);
-      await assertFails(getDoc(doc(memberDb, "moves", MOVE_A, "private", "join")));
+      const helperDb = dbFor(HELPER_UID);
+      const outsiderDb = dbFor(OUTSIDER_UID);
+      await assertSucceeds(getDoc(doc(memberDb, "moves", MOVE_A, "private", "join")));
       const snap = await assertSucceeds(getDoc(doc(ownerDb, "moves", MOVE_A, "private", "join")));
       assert.equal(snap.data()?.code, "AB12CD34XZ");
+      await assertFails(getDoc(doc(helperDb, "moves", MOVE_A, "private", "join")));
+      await assertFails(getDoc(doc(outsiderDb, "moves", MOVE_A, "private", "join")));
     });
   });
 
@@ -805,9 +832,9 @@ describe("Smooth Moves Firestore Security Rules", () => {
   });
 
   describe("2.4 Collection-specific rules", () => {
-    it("R-BOX-01: create a box whose shortCode does not match ^[0-9A-HJKMNP-TV-Z]{8}$ -> denied", async () => {
+    it("R-BOX-01: create a box whose shortCode does not match ^[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$ -> denied", async () => {
       const memberDb = dbFor(MEMBER_UID);
-      for (const badCode of ["k7m2qd4x", "K7M2-QD4X", "K7M2QD4U", "K7M2QD4O", "K7M2QD4I", "K7M2QD4L", "K7M2QD4", "K7M2QD4X9"]) {
+      for (const badCode of ["k7m2qd4x", "K7M2-QD4X", "jk-01", "JK-1", "JK-00", "ABCD-01", "12-01", "JK-10000", ""]) {
         await assertFails(
           setDoc(doc(memberDb, "moves", MOVE_A, "boxes", newUuid()), {
             ...validBoxPayload(MEMBER_UID),
@@ -823,7 +850,7 @@ describe("Smooth Moves Firestore Security Rules", () => {
       await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId), validBoxPayload(MEMBER_UID)));
       await assertFails(
         updateDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId), {
-          shortCode: "9999AAAA",
+          shortCode: "JK-02",
           updatedAt: serverTimestamp(),
           updatedBy: MEMBER_UID,
         }),
@@ -1082,6 +1109,138 @@ describe("Smooth Moves Firestore Security Rules", () => {
           initials: "",
         }),
       );
+    });
+
+    it("R-HELPER-01: helper denied budget (categories/expenses), roster, move updates, and create/delete on boxes/tasks/people/spaces", async () => {
+      const memberDb = dbFor(MEMBER_UID);
+      const helperDb = dbFor(HELPER_UID);
+      const catId = newUuid();
+      const expId = newUuid();
+      const boxId = newUuid();
+
+      await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "categories", catId), validCategoryPayload(MEMBER_UID)));
+      await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "expenses", expId), validExpensePayload(MEMBER_UID, catId)));
+      await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId), validBoxPayload(MEMBER_UID)));
+
+      // Member reads roster; Helper denied roster and budget
+      await assertSucceeds(getDocs(collection(memberDb, "moves", MOVE_A, "roster")));
+      await assertFails(getDocs(collection(helperDb, "moves", MOVE_A, "roster")));
+      await assertFails(getDocs(collection(helperDb, "moves", MOVE_A, "categories")));
+      await assertFails(getDocs(collection(helperDb, "moves", MOVE_A, "expenses")));
+      await assertFails(getDoc(doc(helperDb, "moves", MOVE_A, "categories", catId)));
+      await assertFails(getDoc(doc(helperDb, "moves", MOVE_A, "expenses", expId)));
+
+      // Helper denied move update and collection creates/deletes
+      await assertFails(
+        updateDoc(doc(helperDb, "moves", MOVE_A), {
+          name: "Helper Rename",
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+      await assertFails(setDoc(doc(helperDb, "moves", MOVE_A, "boxes", newUuid()), validBoxPayload(HELPER_UID)));
+      await assertFails(deleteDoc(doc(helperDb, "moves", MOVE_A, "boxes", boxId)));
+      await assertFails(setDoc(doc(helperDb, "moves", MOVE_A, "tasks", newUuid()), validTaskPayload(HELPER_UID)));
+      await assertFails(setDoc(doc(helperDb, "moves", MOVE_A, "people", newUuid()), validPersonPayload(HELPER_UID)));
+      await assertFails(setDoc(doc(helperDb, "moves", MOVE_A, "spaces", newUuid()), validSpacePayload(HELPER_UID)));
+    });
+
+    it("R-HELPER-02 & R-HELPER-03 & R-ACT-04 & R-USER-01: helper can scan/advance box status and update assigned tasks only; member logs move-date changes; user initials validated", async () => {
+      const memberDb = dbFor(MEMBER_UID);
+      const helperDb = dbFor(HELPER_UID);
+
+      const packedBoxId = newUuid();
+      const preparedBoxId = newUuid();
+      const assignedTaskId = newUuid();
+      const unassignedTaskId = newUuid();
+
+      await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "boxes", packedBoxId), validBoxPayload(MEMBER_UID)));
+      await assertSucceeds(
+        setDoc(doc(memberDb, "moves", MOVE_A, "boxes", preparedBoxId), {
+          ...validBoxPayload(MEMBER_UID),
+          shortCode: "JK-02",
+          name: "",
+          status: "PREPARED",
+        }),
+      );
+      await assertSucceeds(
+        setDoc(doc(memberDb, "moves", MOVE_A, "tasks", assignedTaskId), {
+          ...validTaskPayload(MEMBER_UID),
+          assignedPersonId: HELPER_PERSON_ID,
+        }),
+      );
+      await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "tasks", unassignedTaskId), validTaskPayload(MEMBER_UID)));
+
+      // Helper advances box status and appends BOX_STATUS activity
+      await assertSucceeds(
+        updateDoc(doc(helperDb, "moves", MOVE_A, "boxes", packedBoxId), {
+          status: "LOADED",
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+      await assertSucceeds(
+        setDoc(doc(helperDb, "moves", MOVE_A, "activity", newUuid()), validActivityPayload(HELPER_UID, packedBoxId)),
+      );
+      // Helper advances unnamed PREPARED -> PACKED with a name
+      await assertSucceeds(
+        updateDoc(doc(helperDb, "moves", MOVE_A, "boxes", preparedBoxId), {
+          name: "Linen Closet",
+          status: "PACKED",
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+      // Helper denied modifying box notes or items
+      await assertFails(
+        updateDoc(doc(helperDb, "moves", MOVE_A, "boxes", packedBoxId), {
+          notes: "Tampered",
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+
+      // Helper updates assigned task status/doneAt, denied on unassigned task or title change
+      await assertSucceeds(
+        updateDoc(doc(helperDb, "moves", MOVE_A, "tasks", assignedTaskId), {
+          status: "DONE",
+          doneAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+      await assertFails(
+        updateDoc(doc(helperDb, "moves", MOVE_A, "tasks", assignedTaskId), {
+          title: "Retitled by helper",
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+      await assertFails(
+        updateDoc(doc(helperDb, "moves", MOVE_A, "tasks", unassignedTaskId), {
+          status: "DONE",
+          doneAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          updatedBy: HELPER_UID,
+        }),
+      );
+
+      // Move-date activity: allowed for Member, denied for Helper
+      const moveDateActPayload = (uid: string) => ({
+        kind: "MOVE_DATE_CHANGED",
+        previousMoveDate: "2027-03-15",
+        newMoveDate: "2027-04-01",
+        at: serverTimestamp(),
+        by: uid,
+        ...clientProvenance(uid),
+      });
+      await assertSucceeds(setDoc(doc(memberDb, "moves", MOVE_A, "activity", newUuid()), moveDateActPayload(MEMBER_UID)));
+      await assertFails(setDoc(doc(helperDb, "moves", MOVE_A, "activity", newUuid()), moveDateActPayload(HELPER_UID)));
+
+      // User initials validation
+      await assertSucceeds(updateDoc(doc(memberDb, "users", MEMBER_UID), { initials: "SM" }));
+      await assertFails(updateDoc(doc(memberDb, "users", MEMBER_UID), { initials: "sm" }));
+      await assertFails(updateDoc(doc(memberDb, "users", MEMBER_UID), { initials: "ABCD" }));
     });
   });
 });

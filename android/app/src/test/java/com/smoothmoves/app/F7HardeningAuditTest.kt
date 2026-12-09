@@ -158,7 +158,7 @@ class F7HardeningAuditTest {
                         onSelectPerson = {},
                         onSelectSpace = {},
                         onCreatePersonInline = { _, _, _, _ -> "p1" },
-                        onCreateSpaceInline = { _, _, _ -> "s1" },
+                        onCreateSpaceInline = { _, _, _, _ -> "s1" },
                         onSubmitQuickAdd = {},
                         onSubmitGeneratePdf = {},
                         onOpenPdf = {},
@@ -260,7 +260,7 @@ class F7HardeningAuditTest {
     fun C_NAV_02_openBoxIdAndBoxesFiltersSurviveStateRestoration() {
         val sampleBox = DomainBox(
             id = "box-42",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "Fragile Glassware",
             items = listOf("Wine glasses"),
             notes = "",
@@ -325,14 +325,14 @@ class F7HardeningAuditTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("K7M2-QD4X").assertIsDisplayed()
+        composeRule.onNodeWithText("JK-01").assertIsDisplayed()
 
         // Emulate rotation / process-death state restoration
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
 
         // Open box detail route andSavedStateHandle filters are both preserved
-        composeRule.onNodeWithText("K7M2-QD4X").assertIsDisplayed()
+        composeRule.onNodeWithText("JK-01").assertIsDisplayed()
         assertEquals("Glass", boxesSavedState.get<String>("boxes_search"))
         assertEquals("PACKED", boxesSavedState.get<String>("boxes_status"))
     }
@@ -535,7 +535,7 @@ class F7HardeningAuditTest {
         val space = Space("spc-kitchen", "Kitchen", SpaceKind.ROOM, ColorKey.BLUE, null, sampleProvenance)
         val box = DomainBox(
             id = "box-1",
-            shortCode = "K7M2QD4X",
+            shortCode = "JK-01",
             name = "Kitchen 1",
             items = listOf("Plates"),
             notes = "",

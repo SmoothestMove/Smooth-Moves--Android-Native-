@@ -2,6 +2,7 @@ package com.smoothmoves.app.data.repo
 
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Space
+import com.smoothmoves.app.domain.model.SpaceIcon
 import com.smoothmoves.app.domain.model.SpaceKind
 import kotlinx.coroutines.flow.Flow
 
@@ -9,6 +10,7 @@ data class SpaceUpdates(
     val name: String? = null,
     val kind: SpaceKind? = null,
     val color: ColorKey? = null,
+    val icon: String? = null,
 )
 
 interface SpaceRepository {
@@ -21,6 +23,7 @@ interface SpaceRepository {
         kind: SpaceKind,
         color: ColorKey,
         actorUid: String,
+        icon: String = SpaceIcon.OTHER_ROOM.storageKey,
     )
 
     fun updateSpace(

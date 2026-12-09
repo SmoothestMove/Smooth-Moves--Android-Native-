@@ -119,9 +119,14 @@ describe("Planner template validation and seeding (seed.ts)", () => {
       assert.equal("order" in (cat.data as unknown as Record<string, unknown>), false);
     }
 
+    const seenIcons = new Set<string>();
     for (const spc of first.spaces) {
       assert.match(spc.id, /^spc-[a-z0-9_]+$/);
       assert.equal("systemKey" in (spc.data as unknown as Record<string, unknown>), false);
+      assert.equal(typeof spc.data.icon, "string");
+      assert.equal(seenIcons.has(spc.data.icon), false);
+      seenIcons.add(spc.data.icon);
     }
+    assert.equal(seenIcons.size, 6);
   });
 });

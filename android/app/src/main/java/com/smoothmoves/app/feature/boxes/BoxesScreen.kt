@@ -54,6 +54,7 @@ import com.smoothmoves.app.ui.components.ManualCodeEntryDialog
 import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.PrimaryActionButton
 import com.smoothmoves.app.ui.components.SectionCard
+import com.smoothmoves.app.ui.components.SemanticBanner
 import com.smoothmoves.app.ui.components.StatusChip
 import com.smoothmoves.app.ui.components.boxStatusLabelRes
 import com.smoothmoves.app.ui.components.personDisplayName
@@ -166,6 +167,15 @@ fun BoxesScreen(
                     ),
                 verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
             ) {
+                if (state.isHelper) {
+                    SemanticBanner(
+                        iconRes = SmoothMovesIcons.Person,
+                        messageRes = R.string.helper_assigned_boxes_banner,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+
                 BoxesFilterHeader(
                     state = state,
                     onSearchQueryChange = onSearchQueryChange,
@@ -179,12 +189,19 @@ fun BoxesScreen(
                 ComposeBox(modifier = Modifier.weight(1f)) {
                     when {
                         state.allBoxesCount == 0 -> {
-                            EmptyStateSection(
-                                titleRes = R.string.empty_boxes_title,
-                                bodyRes = R.string.empty_boxes_subtitle,
-                                primaryActionRes = R.string.action_make_labels,
-                                onPrimaryAction = onOpenLabels,
-                            )
+                            if (state.isHelper) {
+                                EmptyStateSection(
+                                    titleRes = R.string.empty_boxes_title,
+                                    bodyRes = R.string.helper_empty_boxes_subtitle,
+                                )
+                            } else {
+                                EmptyStateSection(
+                                    titleRes = R.string.empty_boxes_title,
+                                    bodyRes = R.string.empty_boxes_subtitle,
+                                    primaryActionRes = R.string.action_make_labels,
+                                    onPrimaryAction = onOpenLabels,
+                                )
+                            }
                         }
                         state.visibleBoxes.isEmpty() -> {
                             SectionCard {
@@ -219,6 +236,7 @@ fun BoxesScreen(
                                 ) { rowItem ->
                                     BoxListRowCard(
                                         item = rowItem,
+                                        canDelete = !state.isHelper,
                                         onOpen = { onOpenBox(rowItem.box.id) },
                                         onAdvance = { onAdvanceBox(rowItem.box) },
                                         onDelete = { onDeleteBox(rowItem.box) },
@@ -229,7 +247,7 @@ fun BoxesScreen(
                     }
                 }
 
-                if (state.allBoxesCount > 0) {
+                if (state.allBoxesCount > 0 && !state.isHelper) {
                     PrimaryActionButton(
                         labelRes = R.string.action_make_labels,
                         onClick = onOpenLabels,
@@ -329,7 +347,11 @@ private fun BoxesFilterHeader(
         }
     }
 
-    val filterablePeople = state.people.filter { !it.isArchived || it.id == state.personFilterId }
+    val filterablePeople = if (state.isHelper) {
+        emptyList()
+    } else {
+        state.people.filter { !it.isArchived || it.id == state.personFilterId }
+    }
     if (filterablePeople.isNotEmpty()) {
         Row(
             modifier = Modifier
@@ -387,6 +409,7 @@ private fun BoxesFilterHeader(
 @Composable
 private fun BoxListRowCard(
     item: BoxRowItem,
+    canDelete: Boolean,
     onOpen: () -> Unit,
     onAdvance: () -> Unit,
     onDelete: () -> Unit,
@@ -451,46 +474,50 @@ private fun BoxListRowCard(
                     }
                 }
 
-                ComposeBox {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.defaultMinSize(
-                            minWidth = SmoothMovesTargets.floor,
-                            minHeight = SmoothMovesTargets.floor,
-                        ),
-                    ) {
-                        Icon(
-                            painter = painterResource(SmoothMovesIcons.MoreVert),
-                            contentDescription = stringResource(R.string.action_more_options_for, boxTitle),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        item.nextStatus?.let { next ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.action_advance_to_format,
-                                            stringResource(boxStatusLabelRes(next)),
-                                        ),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onAdvance()
-                                },
+                if (canDelete || item.nextStatus != null) {
+                    ComposeBox {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = SmoothMovesTargets.floor,
+                                minHeight = SmoothMovesTargets.floor,
+                            ),
+                        ) {
+                            Icon(
+                                painter = painterResource(SmoothMovesIcons.MoreVert),
+                                contentDescription = stringResource(R.string.action_more_options_for, boxTitle),
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.action_delete_box)) },
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                        )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            item.nextStatus?.let { next ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.action_advance_to_format,
+                                                stringResource(boxStatusLabelRes(next)),
+                                            ),
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onAdvance()
+                                    },
+                                )
+                            }
+                            if (canDelete) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.action_delete_box)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDelete()
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }

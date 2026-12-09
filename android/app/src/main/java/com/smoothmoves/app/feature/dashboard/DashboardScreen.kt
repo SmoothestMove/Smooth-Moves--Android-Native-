@@ -17,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -36,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -179,6 +181,7 @@ fun DashboardScreen(
                 moveName = state.move?.name,
                 moveDate = state.move?.moveDate,
                 countdown = state.countdown,
+                canEditMoveDate = !state.isHelper,
                 onPickMoveDateClick = { showMoveDatePicker = true },
             )
 
@@ -191,11 +194,13 @@ fun DashboardScreen(
             )
 
             if (state.totalBoxesCount > 0) {
-                BreakdownByPersonCard(
-                    expanded = state.showPersonBreakdown,
-                    slices = state.personBreakdown,
-                    onToggleExpanded = onTogglePersonBreakdown,
-                )
+                if (!state.isHelper) {
+                    BreakdownByPersonCard(
+                        expanded = state.showPersonBreakdown,
+                        slices = state.personBreakdown,
+                        onToggleExpanded = onTogglePersonBreakdown,
+                    )
+                }
 
                 BreakdownBySpaceCard(
                     expanded = state.showSpaceBreakdown,
@@ -205,23 +210,28 @@ fun DashboardScreen(
             }
 
             QuickActionsCard(
+                isHelper = state.isHelper,
                 onOpenScan = onOpenScan,
                 onOpenQuickAddBox = onOpenQuickAddBox,
                 onOpenMakeLabels = onOpenMakeLabels,
             )
 
-            if (state.recentActivity.isNotEmpty()) {
+            if (state.criticalEvents.isNotEmpty() || state.recentActivity.isNotEmpty()) {
                 RecentActivityCard(
+                    criticalEvents = state.criticalEvents,
                     entries = state.recentActivity,
                     membersByUid = state.membersByUid,
                     onOpenBox = onOpenBox,
+                    onOpenPlan = onOpenPlan,
                 )
             }
 
-            DashboardBudgetCard(
-                state = state,
-                onOpenBudget = onOpenBudget,
-            )
+            if (!state.isHelper) {
+                DashboardBudgetCard(
+                    state = state,
+                    onOpenBudget = onOpenBudget,
+                )
+            }
 
             DashboardNextTasksCard(
                 nextTasks = state.nextTasks,
@@ -288,6 +298,7 @@ private fun MoveCountdownCard(
     moveName: String?,
     moveDate: String?,
     countdown: MoveCountdown,
+    canEditMoveDate: Boolean,
     onPickMoveDateClick: () -> Unit,
 ) {
     val countdownText = when (countdown) {
@@ -311,13 +322,15 @@ private fun MoveCountdownCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (countdown == MoveCountdown.Unset) {
-            OutlinedButton(
-                onClick = onPickMoveDateClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SmoothMovesTargets.tier2),
-            ) {
-                Text(text = countdownText)
+            if (canEditMoveDate) {
+                OutlinedButton(
+                    onClick = onPickMoveDateClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    Text(text = countdownText)
+                }
             }
         } else {
             Row(
@@ -339,14 +352,16 @@ private fun MoveCountdownCard(
                         )
                     }
                 }
-                TextButton(
-                    onClick = onPickMoveDateClick,
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = SmoothMovesTargets.floor,
-                        minHeight = SmoothMovesTargets.floor,
-                    ),
-                ) {
-                    Text(text = stringResource(R.string.action_change_move_date))
+                if (canEditMoveDate) {
+                    TextButton(
+                        onClick = onPickMoveDateClick,
+                        modifier = Modifier.defaultMinSize(
+                            minWidth = SmoothMovesTargets.floor,
+                            minHeight = SmoothMovesTargets.floor,
+                        ),
+                    ) {
+                        Text(text = stringResource(R.string.action_change_move_date))
+                    }
                 }
             }
         }
@@ -363,19 +378,26 @@ private fun BoxProgressCard(
     onRequestRemoveUnusedLabels: () -> Unit,
 ) {
     if (state.totalBoxesCount == 0) {
-        EmptyStateSection(
-            titleRes = R.string.empty_home_boxes,
-            bodyRes = R.string.empty_home_subtitle,
-            primaryActionRes = R.string.action_make_labels,
-            onPrimaryAction = onOpenMakeLabels,
-        )
-        OutlinedButton(
-            onClick = onOpenQuickAddBox,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = SmoothMovesTargets.tier2),
-        ) {
-            Text(text = stringResource(R.string.action_add_box))
+        if (state.isHelper) {
+            EmptyStateSection(
+                titleRes = R.string.empty_home_boxes,
+                bodyRes = R.string.helper_empty_boxes_subtitle,
+            )
+        } else {
+            EmptyStateSection(
+                titleRes = R.string.empty_home_boxes,
+                bodyRes = R.string.empty_home_subtitle,
+                primaryActionRes = R.string.action_make_labels,
+                onPrimaryAction = onOpenMakeLabels,
+            )
+            OutlinedButton(
+                onClick = onOpenQuickAddBox,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.tier2),
+            ) {
+                Text(text = stringResource(R.string.action_add_box))
+            }
         }
         return
     }
@@ -390,7 +412,7 @@ private fun BoxProgressCard(
                 text = stringResource(R.string.home_progress_heading),
                 style = MaterialTheme.typography.titleLarge,
             )
-            if (state.linkedMePerson != null) {
+            if (!state.isHelper && state.linkedMePerson != null) {
                 FilterChip(
                     selected = state.filterMyBoxesOnly,
                     onClick = onToggleMyBoxesOnly,
@@ -432,36 +454,38 @@ private fun BoxProgressCard(
             }
         }
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-        ) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                border = BorderStroke(SmoothMovesSpacing.borderWidth, MaterialTheme.colorScheme.outline),
+        if (!state.isHelper) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
             ) {
-                Text(
-                    text = stringResource(
-                        R.string.home_labels_ready_format,
-                        state.unusedPreparedBoxesCount,
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(
-                        horizontal = SmoothMovesSpacing.md,
-                        vertical = SmoothMovesSpacing.sm,
-                    ),
-                )
-            }
-
-            if (state.unusedPreparedBoxesCount > 0) {
-                OutlinedButton(
-                    onClick = onRequestRemoveUnusedLabels,
-                    modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    border = BorderStroke(SmoothMovesSpacing.borderWidth, MaterialTheme.colorScheme.outline),
                 ) {
-                    Text(text = stringResource(R.string.action_remove_unused_labels))
+                    Text(
+                        text = stringResource(
+                            R.string.home_labels_ready_format,
+                            state.unusedPreparedBoxesCount,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(
+                            horizontal = SmoothMovesSpacing.md,
+                            vertical = SmoothMovesSpacing.sm,
+                        ),
+                    )
+                }
+
+                if (state.unusedPreparedBoxesCount > 0) {
+                    OutlinedButton(
+                        onClick = onRequestRemoveUnusedLabels,
+                        modifier = Modifier.heightIn(min = SmoothMovesTargets.floor),
+                    ) {
+                        Text(text = stringResource(R.string.action_remove_unused_labels))
+                    }
                 }
             }
         }
@@ -570,7 +594,10 @@ private fun BreakdownBySpaceCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         slice.space?.let { s ->
-                            SpaceColorBadge(iconRes = SmoothMovesIcons.Room, colorKey = s.color)
+                            SpaceColorBadge(
+                                iconRes = SmoothMovesIcons.forSpaceIcon(s.icon),
+                                colorKey = s.color,
+                            )
                         }
                         Text(
                             text = displayName,
@@ -590,6 +617,7 @@ private fun BreakdownBySpaceCard(
 
 @Composable
 private fun QuickActionsCard(
+    isHelper: Boolean,
     onOpenScan: () -> Unit,
     onOpenQuickAddBox: () -> Unit,
     onOpenMakeLabels: () -> Unit,
@@ -603,25 +631,27 @@ private fun QuickActionsCard(
             labelRes = R.string.action_scan_box,
             onClick = onOpenScan,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-        ) {
-            OutlinedButton(
-                onClick = onOpenQuickAddBox,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = SmoothMovesTargets.tier2),
+        if (!isHelper) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
             ) {
-                Text(text = stringResource(R.string.action_add_box))
-            }
-            OutlinedButton(
-                onClick = onOpenMakeLabels,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = SmoothMovesTargets.tier2),
-            ) {
-                Text(text = stringResource(R.string.action_make_labels))
+                OutlinedButton(
+                    onClick = onOpenQuickAddBox,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    Text(text = stringResource(R.string.action_add_box))
+                }
+                OutlinedButton(
+                    onClick = onOpenMakeLabels,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                ) {
+                    Text(text = stringResource(R.string.action_make_labels))
+                }
             }
         }
     }
@@ -629,46 +659,113 @@ private fun QuickActionsCard(
 
 @Composable
 private fun RecentActivityCard(
+    criticalEvents: List<DashboardCriticalEvent>,
     entries: List<ActivityEntry>,
     membersByUid: Map<String, com.smoothmoves.app.domain.model.Member>,
     onOpenBox: (String) -> Unit,
+    onOpenPlan: () -> Unit,
 ) {
     SectionCard {
         Text(
             text = stringResource(R.string.home_recent_activity_heading),
             style = MaterialTheme.typography.titleLarge,
         )
+
+        criticalEvents.forEach { event ->
+            val alertText = when (event) {
+                is DashboardCriticalEvent.OverdueTask -> stringResource(
+                    R.string.home_critical_overdue_task_format,
+                    event.title,
+                    event.dueDate,
+                )
+                is DashboardCriticalEvent.MoveDateChanged -> when {
+                    event.previousMoveDate == null && event.newMoveDate != null ->
+                        stringResource(R.string.home_critical_move_date_set_format, event.newMoveDate)
+                    event.newMoveDate == null ->
+                        stringResource(R.string.home_critical_move_date_cleared)
+                    else ->
+                        stringResource(
+                            R.string.home_critical_move_date_changed_format,
+                            event.previousMoveDate.orEmpty(),
+                            event.newMoveDate,
+                        )
+                }
+            }
+            Surface(
+                onClick = onOpenPlan,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.floor)
+                    .semantics(mergeDescendants = true) {},
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                border = BorderStroke(SmoothMovesSpacing.swatchDarkRingWidth, MaterialTheme.colorScheme.error),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = SmoothMovesSpacing.md,
+                            vertical = SmoothMovesSpacing.sm,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painter = painterResource(SmoothMovesIcons.Warning),
+                        contentDescription = null,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.targetGap),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_critical_badge),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(
+                            text = alertText,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+
         entries.forEach { entry ->
             val statusText = stringResource(boxStatusLabelRes(entry.toStatus))
-            val summary = stringResource(R.string.home_activity_row_format, entry.boxLabel, statusText)
             val actor = membersByUid[entry.by]?.displayName
+            val conciseRowText = if (!actor.isNullOrBlank()) {
+                stringResource(R.string.home_activity_actor_row_format, entry.boxLabel, statusText, actor)
+            } else {
+                stringResource(R.string.home_activity_row_format, entry.boxLabel, statusText)
+            }
             Surface(
                 onClick = { onOpenBox(entry.boxId) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = SmoothMovesTargets.tier2),
+                    .heightIn(min = SmoothMovesTargets.floor)
+                    .semantics(mergeDescendants = true) {},
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(SmoothMovesSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs),
+                        .padding(
+                            horizontal = SmoothMovesSpacing.md,
+                            vertical = SmoothMovesSpacing.sm,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = conciseRowText,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    if (!actor.isNullOrBlank()) {
-                        Text(
-                            text = actor,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }

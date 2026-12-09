@@ -11,10 +11,15 @@ import com.smoothmoves.app.R
 import com.smoothmoves.app.core.AppResult
 import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.core.DateMath
+import com.smoothmoves.app.core.Ids
 import com.smoothmoves.app.data.session.FunctionError
 import com.smoothmoves.app.data.session.FunctionsClient
 import com.smoothmoves.app.data.session.MoveSummaryItem
 import com.smoothmoves.app.data.session.NetworkMonitor
+import com.smoothmoves.app.data.session.RosterSlotSpec
+import com.smoothmoves.app.data.session.UnclaimedRosterOption
+import com.smoothmoves.app.domain.model.ColorKey
+import com.smoothmoves.app.domain.model.JoinCodeType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,14 +29,32 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+data class RosterDraftItem(
+    val id: String,
+    val name: String,
+    val initials: String,
+    val color: ColorKey,
+)
+
+data class PendingRosterClaim(
+    val normalisedCode: String,
+    val moveName: String,
+    val options: List<UnclaimedRosterOption>,
+)
+
 data class ChooseMoveUiState(
     val moves: List<MoveSummaryItem> = emptyList(),
     val isOnline: Boolean = true,
     val createName: String = "",
     val createMoveDate: String? = null,
+    val rosterDraftItems: List<RosterDraftItem> = emptyList(),
+    val rosterNameInput: String = "",
+    val rosterInitialsInput: String = "",
     val joinCodeInput: String = "",
+    val pendingRosterClaim: PendingRosterClaim? = null,
     val isSubmitting: Boolean = false,
     @param:StringRes val createNameErrorRes: Int? = null,
+    @param:StringRes val rosterErrorRes: Int? = null,
     @param:StringRes val joinCodeErrorRes: Int? = null,
     @param:StringRes val bannerErrorRes: Int? = null,
 )
@@ -41,15 +64,22 @@ class ChooseMoveViewModel(
     networkMonitor: NetworkMonitor,
     private val onSelectMove: suspend (String) -> Unit,
     private val onSignOut: suspend () -> Unit,
+    private val creatorInitialsProvider: () -> String? = { null },
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private data class Draft(
         val createName: String,
         val createMoveDate: String?,
+        val rosterDraftItems: List<RosterDraftItem> = emptyList(),
+        val rosterNameInput: String = "",
+        val rosterInitialsInput: String = "",
+        val rosterInitialsManuallyEdited: Boolean = false,
         val joinCodeInput: String,
+        val pendingRosterClaim: PendingRosterClaim? = null,
         val isSubmitting: Boolean = false,
         val createNameErrorRes: Int? = null,
+        val rosterErrorRes: Int? = null,
         val joinCodeErrorRes: Int? = null,
         val bannerErrorRes: Int? = null,
     )
@@ -73,9 +103,14 @@ class ChooseMoveViewModel(
             isOnline = online,
             createName = form.createName,
             createMoveDate = form.createMoveDate,
+            rosterDraftItems = form.rosterDraftItems,
+            rosterNameInput = form.rosterNameInput,
+            rosterInitialsInput = form.rosterInitialsInput,
             joinCodeInput = form.joinCodeInput,
+            pendingRosterClaim = form.pendingRosterClaim,
             isSubmitting = form.isSubmitting,
             createNameErrorRes = form.createNameErrorRes,
+            rosterErrorRes = form.rosterErrorRes,
             joinCodeErrorRes = form.joinCodeErrorRes,
             bannerErrorRes = form.bannerErrorRes,
         )
@@ -105,10 +140,98 @@ class ChooseMoveViewModel(
         draft.update { it.copy(createMoveDate = validDate) }
     }
 
+    fun onRosterNameChange(value: String) {
+        draft.update { current ->
+            val capped = value.take(60)
+            val derived = if (current.rosterInitialsManuallyEdited) {
+                current.rosterInitialsInput
+            } else {
+                Codes.deriveInitials(capped)
+            }
+            current.copy(
+                rosterNameInput = capped,
+                rosterInitialsInput = derived,
+                rosterErrorRes = null,
+            )
+        }
+    }
+
+    fun onRosterInitialsChange(value: String) {
+        val cleaned = value.uppercase(Locale.ROOT).filter { it in 'A'..'Z' }.take(Codes.MAX_INITIALS_LENGTH)
+        draft.update {
+            it.copy(
+                rosterInitialsInput = cleaned,
+                rosterInitialsManuallyEdited = cleaned.isNotEmpty(),
+                rosterErrorRes = null,
+            )
+        }
+    }
+
+    fun addRosterDraftMember(): Boolean {
+        val current = draft.value
+        val trimmedName = current.rosterNameInput.trim()
+        if (trimmedName.isEmpty()) {
+            draft.update { it.copy(rosterErrorRes = R.string.error_name_required) }
+            return false
+        }
+        val cleanInitials = Codes.normaliseInitials(
+            current.rosterInitialsInput.ifBlank { Codes.deriveInitials(trimmedName) },
+        )
+        if (cleanInitials == null) {
+            draft.update { it.copy(rosterErrorRes = R.string.error_initials_letters_only) }
+            return false
+        }
+        val ownerInitials = creatorInitialsProvider()?.let(Codes::normaliseInitials)
+        val takenInitials = buildSet {
+            if (ownerInitials != null) add(ownerInitials)
+            current.rosterDraftItems.forEach { add(it.initials) }
+        }
+        if (cleanInitials in takenInitials) {
+            draft.update { it.copy(rosterErrorRes = R.string.error_duplicate_initials) }
+            return false
+        }
+        val nextColor = ColorKey.nextPersonColor(current.rosterDraftItems.map { it.color })
+        val added = RosterDraftItem(
+            id = Ids.newId(),
+            name = trimmedName,
+            initials = cleanInitials,
+            color = nextColor,
+        )
+        draft.update {
+            it.copy(
+                rosterDraftItems = it.rosterDraftItems + added,
+                rosterNameInput = "",
+                rosterInitialsInput = "",
+                rosterInitialsManuallyEdited = false,
+                rosterErrorRes = null,
+            )
+        }
+        return true
+    }
+
+    fun removeRosterDraftMember(id: String) {
+        draft.update {
+            it.copy(
+                rosterDraftItems = it.rosterDraftItems.filterNot { item -> item.id == id },
+                rosterErrorRes = null,
+            )
+        }
+    }
+
     fun onJoinCodeChange(raw: String) {
         val formatted = formatLiveJoinInput(raw)
         savedStateHandle[KEY_JOIN_CODE] = formatted
         draft.update { it.copy(joinCodeInput = formatted, joinCodeErrorRes = null, bannerErrorRes = null) }
+    }
+
+    fun applyPendingSignupJoinCode(normalisedCode: String) {
+        if (normalisedCode.isBlank()) return
+        onJoinCodeChange(normalisedCode)
+        submitJoinMove()
+    }
+
+    fun dismissRosterClaimDialog() {
+        draft.update { it.copy(pendingRosterClaim = null) }
     }
 
     fun openExistingMove(moveId: String) {
@@ -119,21 +242,49 @@ class ChooseMoveViewModel(
     }
 
     fun submitCreateMove() {
-        val current = draft.value
-        if (current.isSubmitting) return
-        val trimmedName = current.createName.trim()
+        val initialCurrent = draft.value
+        if (initialCurrent.isSubmitting) return
+        val trimmedName = initialCurrent.createName.trim()
         if (trimmedName.length !in 1..MAX_MOVE_NAME_LENGTH) {
             draft.update { it.copy(createNameErrorRes = R.string.error_move_name_invalid) }
             return
         }
+        if (initialCurrent.rosterNameInput.trim().isNotEmpty()) {
+            if (!addRosterDraftMember()) return
+        }
+        val current = draft.value
+        val creatorInitials = creatorInitialsProvider()?.let(Codes::normaliseInitials)
+        val rosterSpecs = current.rosterDraftItems.map { item ->
+            RosterSlotSpec(
+                name = item.name,
+                initials = item.initials,
+                color = item.color,
+            )
+        }
 
         draft.update { it.copy(isSubmitting = true, bannerErrorRes = null) }
         viewModelScope.launch {
-            when (val res = functionsClient.createMove(trimmedName, current.createMoveDate)) {
+            when (
+                val res = functionsClient.createMove(
+                    name = trimmedName,
+                    moveDate = current.createMoveDate,
+                    creatorInitials = creatorInitials,
+                    roster = rosterSpecs,
+                )
+            ) {
                 is AppResult.Success -> {
                     savedStateHandle[KEY_CREATE_NAME] = ""
                     savedStateHandle[KEY_CREATE_DATE] = null
-                    draft.update { it.copy(isSubmitting = false, createName = "", createMoveDate = null) }
+                    draft.update {
+                        it.copy(
+                            isSubmitting = false,
+                            createName = "",
+                            createMoveDate = null,
+                            rosterDraftItems = emptyList(),
+                            rosterNameInput = "",
+                            rosterInitialsInput = "",
+                        )
+                    }
                     onSelectMove(res.value.moveId)
                 }
                 is AppResult.Failure -> {
@@ -159,21 +310,80 @@ class ChooseMoveViewModel(
 
         draft.update { it.copy(isSubmitting = true, bannerErrorRes = null) }
         viewModelScope.launch {
-            when (val res = functionsClient.joinMove(normalised)) {
+            when (val inspected = functionsClient.inspectJoinCode(normalised)) {
                 is AppResult.Success -> {
-                    savedStateHandle[KEY_JOIN_CODE] = ""
-                    draft.update { it.copy(isSubmitting = false, joinCodeInput = "") }
-                    onSelectMove(res.value)
+                    val info = inspected.value
+                    if (info.alreadyJoinedRole != null) {
+                        savedStateHandle[KEY_JOIN_CODE] = ""
+                        draft.update { it.copy(isSubmitting = false, joinCodeInput = "") }
+                        onSelectMove(info.moveId)
+                        return@launch
+                    }
+                    when (info.codeType) {
+                        JoinCodeType.MEMBER_ROSTER -> {
+                            if (info.unclaimedRoster.isEmpty()) {
+                                draft.update {
+                                    it.copy(
+                                        isSubmitting = false,
+                                        bannerErrorRes = R.string.error_roster_no_unclaimed,
+                                    )
+                                }
+                            } else {
+                                draft.update {
+                                    it.copy(
+                                        isSubmitting = false,
+                                        pendingRosterClaim = PendingRosterClaim(
+                                            normalisedCode = normalised,
+                                            moveName = info.moveName,
+                                            options = info.unclaimedRoster,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        JoinCodeType.HELPER -> {
+                            completeJoinMoveCall(normalised, rosterId = null)
+                        }
+                    }
                 }
                 is AppResult.Failure -> {
-                    val isCodeError = res.error == FunctionError.INVALID_OR_EXPIRED_CODE
+                    val isCodeError = inspected.error == FunctionError.INVALID_OR_EXPIRED_CODE
                     draft.update {
                         it.copy(
                             isSubmitting = false,
                             joinCodeErrorRes = if (isCodeError) R.string.error_join_code_invalid else null,
-                            bannerErrorRes = if (!isCodeError) mapFunctionErrorToRes(res.error) else null,
+                            bannerErrorRes = if (!isCodeError) mapFunctionErrorToRes(inspected.error) else null,
                         )
                     }
+                }
+            }
+        }
+    }
+
+    fun claimRosterMember(rosterId: String) {
+        val claim = draft.value.pendingRosterClaim ?: return
+        if (draft.value.isSubmitting) return
+        draft.update { it.copy(isSubmitting = true, pendingRosterClaim = null, bannerErrorRes = null) }
+        viewModelScope.launch {
+            completeJoinMoveCall(claim.normalisedCode, rosterId = rosterId)
+        }
+    }
+
+    private suspend fun completeJoinMoveCall(normalised: String, rosterId: String?) {
+        when (val res = functionsClient.joinMove(normalised, rosterId = rosterId)) {
+            is AppResult.Success -> {
+                savedStateHandle[KEY_JOIN_CODE] = ""
+                draft.update { it.copy(isSubmitting = false, joinCodeInput = "", pendingRosterClaim = null) }
+                onSelectMove(res.value)
+            }
+            is AppResult.Failure -> {
+                val isCodeError = res.error == FunctionError.INVALID_OR_EXPIRED_CODE
+                draft.update {
+                    it.copy(
+                        isSubmitting = false,
+                        joinCodeErrorRes = if (isCodeError) R.string.error_join_code_invalid else null,
+                        bannerErrorRes = if (!isCodeError) mapFunctionErrorToRes(res.error) else null,
+                    )
                 }
             }
         }
@@ -235,6 +445,7 @@ class ChooseMoveViewModel(
             networkMonitor: NetworkMonitor,
             onSelectMove: suspend (String) -> Unit,
             onSignOut: suspend () -> Unit,
+            creatorInitialsProvider: () -> String? = { null },
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -243,6 +454,7 @@ class ChooseMoveViewModel(
                     networkMonitor = networkMonitor,
                     onSelectMove = onSelectMove,
                     onSignOut = onSignOut,
+                    creatorInitialsProvider = creatorInitialsProvider,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

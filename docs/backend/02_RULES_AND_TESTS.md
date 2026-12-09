@@ -4,7 +4,7 @@ This is the executable definition of "a move is private to its members". Write `
 
 ## 1. Principles
 1. **Default deny.** The last match is `allow read, write: if false`.
-2. **Membership is data.** `isMember(moveId)` = a document `moves/{moveId}/members/{uid}` exists for the caller. `isOwner(moveId)` = that document's `role == 'OWNER'`. These are the only helpers that read other documents; each costs a billed read and counts toward the rules' access-call limit **[verify the current limits, and prove with tests R-DATA-09 that a batch of 50 and a batch of 500 writes by a member are accepted]**.
+2. **Membership & role separation is data.** `isParticipant(moveId)` = `moves/{moveId}/members/{uid}` exists. `isFullMember(moveId)` = role is `'OWNER'` or `'MEMBER'`. `isHelper(moveId)` = role is `'HELPER'`. `isMoveOwner(moveId)` = role is `'OWNER'`. Helpers can read move metadata, members, people, spaces, boxes, tasks, and activity, but are **denied all access to `categories` and `expenses`**, cannot create/delete boxes/tasks/people/spaces, can only update `status` on `boxes` (plus `name` when advancing unnamed `PREPARED -> PACKED`) and create `BOX_STATUS` `activity` entries, and can only update `status`/`subtasks`/`doneAt` on `tasks` assigned to their `linkedPersonId`.
 3. **The server owns identity.** Clients can never write `members`, `moveRefs`, `joinCodes`, `rateLimits`, `private/*`, or the protected fields of `moves/{moveId}` (`ownerUid`, `memberCount`, `currency`, `templateVersion`, `schemaVersion`).
 4. **Validate the shape** on create and update: required fields, types, enum membership, string lengths, array bounds, **no unknown fields**; on create `createdBy == request.auth.uid`, `createdAt == request.time`; on update `createdAt`/`createdBy` unchanged, `updatedBy == request.auth.uid`, `updatedAt == request.time`.
 5. **Immutable fields:** `shortCode`, `createdAt`, `createdBy`, `templateKey`, and every field of an `activity` entry.
@@ -88,7 +88,7 @@ service cloud.firestore {
 ### 2.4 Collection-specific
 | Id | Scenario | Expected |
 |---|---|---|
-| R-BOX-01 | Create a box whose `shortCode` does not match `^[0-9A-HJKMNP-TV-Z]{8}$` | denied |
+| R-BOX-01 | Create a box whose `shortCode` does not match `^[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$` | denied |
 | R-BOX-02 | Update `shortCode` | denied |
 | R-BOX-03 | `status` outside the five values (`UNLOADED`, `Packed`, `UNKNOWN`) | denied |
 | R-BOX-04 | `items` with 101 entries, or an entry longer than 120 | denied |
