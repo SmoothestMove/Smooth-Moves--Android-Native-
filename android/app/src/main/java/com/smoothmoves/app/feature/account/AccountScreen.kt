@@ -209,12 +209,25 @@ fun AccountScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissDeleteAccount) {
+                TextButton(
+                    onClick = onDismissDeleteAccount,
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = SmoothMovesTargets.floor,
+                        minHeight = SmoothMovesTargets.floor,
+                    ),
+                ) {
                     Text(text = stringResource(R.string.action_cancel))
                 }
             },
             confirmButton = {
-                TextButton(onClick = onConfirmDeleteAccount) {
+                TextButton(
+                    onClick = onConfirmDeleteAccount,
+                    enabled = !state.usesPasswordProvider || state.reauthPassword.isNotBlank(),
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = SmoothMovesTargets.floor,
+                        minHeight = SmoothMovesTargets.floor,
+                    ),
+                ) {
                     Text(text = stringResource(R.string.action_delete_account))
                 }
             },

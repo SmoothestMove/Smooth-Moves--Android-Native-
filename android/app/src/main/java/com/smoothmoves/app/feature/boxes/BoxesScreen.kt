@@ -420,9 +420,7 @@ private fun BoxListRowCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics(mergeDescendants = true) {},
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs),
                 ) {
                     Text(text = boxTitle, style = MaterialTheme.typography.titleMedium)

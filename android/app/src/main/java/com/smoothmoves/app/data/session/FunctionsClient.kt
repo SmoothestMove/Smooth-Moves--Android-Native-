@@ -66,7 +66,7 @@ class FirebaseFunctionsClient(
 
     private fun functionsOrNull(): FirebaseFunctions? {
         if (FirebaseApp.getApps(appContext).isEmpty()) return null
-        val functions = FirebaseFunctions.getInstance()
+        val functions = FirebaseFunctions.getInstance(DEFAULT_FUNCTIONS_REGION)
         synchronized(this) {
             if (useEmulators && !emulatorConfigured) {
                 runCatching { functions.useEmulator(emulatorHost, emulatorPort) }
@@ -186,6 +186,7 @@ class FirebaseFunctionsClient(
     }
 
     companion object {
+        const val DEFAULT_FUNCTIONS_REGION = "us-central1"
         const val DEFAULT_EMULATOR_HOST = "10.0.2.2"
         const val DEFAULT_FUNCTIONS_PORT = 5001
     }

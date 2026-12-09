@@ -94,9 +94,7 @@ fun StatusChip(
         }
     } else {
         Surface(
-            modifier = modifier
-                .heightIn(min = SmoothMovesTargets.statusChipMinHeight)
-                .semantics(mergeDescendants = true) {},
+            modifier = modifier.heightIn(min = SmoothMovesTargets.statusChipMinHeight),
             shape = MaterialTheme.shapes.small,
             color = colors.container,
             contentColor = colors.content,

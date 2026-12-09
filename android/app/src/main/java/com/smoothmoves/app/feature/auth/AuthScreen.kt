@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 fun AuthRoute(
     viewModel: AuthViewModel,
     modifier: Modifier = Modifier,
+    onDevPass: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -71,6 +72,7 @@ fun AuthRoute(
             val intent = Intent(Intent.ACTION_VIEW, privacyUrl.toUri())
             runCatching { context.startActivity(intent) }
         },
+        onDevPass = onDevPass,
         modifier = modifier,
     )
 }
@@ -89,6 +91,7 @@ fun AuthScreen(
     onConfirmForgotPassword: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
+    onDevPass: (() -> Unit)? = null,
 ) {
     val extended = SmoothMovesThemeTokens.extendedColors
 
@@ -190,6 +193,22 @@ fun AuthScreen(
                     text = stringResource(R.string.auth_google_sign_in),
                     style = MaterialTheme.typography.labelLarge,
                 )
+            }
+
+            if (onDevPass != null) {
+                OutlinedButton(
+                    onClick = onDevPass,
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_dev_pass),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
 
             TextButton(

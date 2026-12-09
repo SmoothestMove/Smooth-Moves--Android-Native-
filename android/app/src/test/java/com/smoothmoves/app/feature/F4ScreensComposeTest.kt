@@ -294,11 +294,11 @@ class F4ScreensComposeTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("5 days to go").assertIsDisplayed()
-        composeRule.onNodeWithText("6 / 10 (60%)").assertIsDisplayed()
-        composeRule.onNodeWithText("3 / 10 (30%)").assertIsDisplayed()
-        composeRule.onNodeWithText("1 / 10 (10%)").assertIsDisplayed()
-        composeRule.onNodeWithText("0 / 10 (0%)").assertIsDisplayed()
-        composeRule.onNodeWithText("Labels ready: 4").assertIsDisplayed()
+        composeRule.onNodeWithText("6 / 10 (60%)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("3 / 10 (30%)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("1 / 10 (10%)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 10 (0%)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Labels ready: 4").performScrollTo().assertIsDisplayed()
 
         // Expand helper breakdown -> archived helper renders "Sam (archived)" (S4.7)
         dashboardVm.togglePersonBreakdown()

@@ -30,7 +30,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -48,11 +51,13 @@ import com.smoothmoves.app.domain.rules.PersonProgressSlice
 import com.smoothmoves.app.domain.rules.SpaceProgressSlice
 import com.smoothmoves.app.ui.components.CenteredScreenPane
 import com.smoothmoves.app.ui.components.EmptyStateSection
+import com.smoothmoves.app.ui.components.MoveDatePickerDialog
 import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.PrimaryActionButton
 import com.smoothmoves.app.ui.components.ProgressRow
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SpaceColorBadge
+import com.smoothmoves.app.ui.components.UpdateTaskDatesConfirmDialog
 import com.smoothmoves.app.ui.components.boxStatusLabelRes
 import com.smoothmoves.app.ui.components.personDisplayName
 import com.smoothmoves.app.ui.components.spaceDisplayName
@@ -81,6 +86,11 @@ fun DashboardRoute(
         onConfirmRemoveUnusedLabels = viewModel::confirmRemoveUnusedLabels,
         onUndoRemoveUnusedLabels = viewModel::undoRemoveUnusedLabels,
         onUndoDismissed = viewModel::clearUnusedLabelsUndo,
+        onMoveDateSelected = viewModel::onMoveDateSelected,
+        onConfirmRecomputeDates = viewModel::confirmRecomputeTaskDates,
+        onDismissRecomputeDates = viewModel::dismissRecomputeTaskDates,
+        onUndoRecomputedDates = viewModel::undoRecomputedDates,
+        onDatesUndoDismissed = viewModel::clearDatesUndo,
         onTogglePersonBreakdown = viewModel::togglePersonBreakdown,
         onToggleSpaceBreakdown = viewModel::toggleSpaceBreakdown,
         onToggleTaskCompleted = viewModel::toggleTaskCompleted,
@@ -104,6 +114,11 @@ fun DashboardScreen(
     onConfirmRemoveUnusedLabels: () -> Unit,
     onUndoRemoveUnusedLabels: () -> Unit,
     onUndoDismissed: () -> Unit,
+    onMoveDateSelected: (String?) -> Unit = {},
+    onConfirmRecomputeDates: () -> Unit = {},
+    onDismissRecomputeDates: () -> Unit = {},
+    onUndoRecomputedDates: () -> Unit = {},
+    onDatesUndoDismissed: () -> Unit = {},
     onTogglePersonBreakdown: () -> Unit,
     onToggleSpaceBreakdown: () -> Unit,
     onToggleTaskCompleted: (Task) -> Unit,
@@ -117,10 +132,17 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var showMoveDatePicker by rememberSaveable { mutableStateOf(false) }
     val undoLabel = stringResource(R.string.action_undo)
     val removedCount = state.pendingUnusedLabelsUndo?.deletedBoxes?.size ?: 0
     val undoMessage = if (removedCount > 0) {
         stringResource(R.string.snackbar_unused_labels_removed, removedCount)
+    } else {
+        null
+    }
+    val datesUpdatedCount = state.pendingDatesUndo?.updatedCount ?: 0
+    val datesUndoMessage = if (datesUpdatedCount > 0) {
+        stringResource(R.string.snackbar_task_dates_updated, datesUpdatedCount)
     } else {
         null
     }
@@ -136,6 +158,17 @@ fun DashboardScreen(
         }
     }
 
+    LaunchedEffect(state.pendingDatesUndo?.eventId) {
+        if (state.pendingDatesUndo != null && datesUndoMessage != null) {
+            val res = snackbarHostState.showSnackbar(
+                message = datesUndoMessage,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (res == SnackbarResult.ActionPerformed) onUndoRecomputedDates() else onDatesUndoDismissed()
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -144,8 +177,9 @@ fun DashboardScreen(
         CenteredScreenPane(modifier = Modifier.padding(innerPadding)) {
             MoveCountdownCard(
                 moveName = state.move?.name,
+                moveDate = state.move?.moveDate,
                 countdown = state.countdown,
-                onSetMoveDateClick = onOpenMoveSettings,
+                onPickMoveDateClick = { showMoveDatePicker = true },
             )
 
             BoxProgressCard(
@@ -197,6 +231,25 @@ fun DashboardScreen(
         }
     }
 
+    if (showMoveDatePicker) {
+        MoveDatePickerDialog(
+            currentIsoDate = state.move?.moveDate,
+            today = state.today,
+            allowClear = true,
+            showPastDateWarning = true,
+            onDateSelected = onMoveDateSelected,
+            onDismiss = { showMoveDatePicker = false },
+        )
+    }
+
+    state.pendingDateRecompute?.let { pending ->
+        UpdateTaskDatesConfirmDialog(
+            changedTaskCount = pending.count,
+            onConfirmUpdate = onConfirmRecomputeDates,
+            onKeepCurrentDates = onDismissRecomputeDates,
+        )
+    }
+
     if (state.showRemoveUnusedConfirm) {
         AlertDialog(
             onDismissRequest = onDismissRemoveUnusedLabels,
@@ -233,8 +286,9 @@ fun DashboardScreen(
 @Composable
 private fun MoveCountdownCard(
     moveName: String?,
+    moveDate: String?,
     countdown: MoveCountdown,
-    onSetMoveDateClick: () -> Unit,
+    onPickMoveDateClick: () -> Unit,
 ) {
     val countdownText = when (countdown) {
         MoveCountdown.Unset -> stringResource(R.string.home_set_move_date_prompt)
@@ -258,7 +312,7 @@ private fun MoveCountdownCard(
         )
         if (countdown == MoveCountdown.Unset) {
             OutlinedButton(
-                onClick = onSetMoveDateClick,
+                onClick = onPickMoveDateClick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SmoothMovesTargets.tier2),
@@ -266,11 +320,35 @@ private fun MoveCountdownCard(
                 Text(text = countdownText)
             }
         } else {
-            Text(
-                text = countdownText,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = countdownText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (!moveDate.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.moves_selected_date_format, moveDate),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = onPickMoveDateClick,
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = SmoothMovesTargets.floor,
+                        minHeight = SmoothMovesTargets.floor,
+                    ),
+                ) {
+                    Text(text = stringResource(R.string.action_change_move_date))
+                }
+            }
         }
     }
 }
@@ -576,8 +654,7 @@ private fun RecentActivityCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(SmoothMovesSpacing.md)
-                        .semantics(mergeDescendants = true) {},
+                        .padding(SmoothMovesSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs),
                 ) {
                     Text(
@@ -625,8 +702,7 @@ private fun DashboardBudgetCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(SmoothMovesSpacing.cardPadding)
-                .semantics(mergeDescendants = true) {},
+                .padding(SmoothMovesSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs),
         ) {
             Text(

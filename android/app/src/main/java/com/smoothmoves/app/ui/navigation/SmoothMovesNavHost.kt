@@ -63,6 +63,8 @@ import com.smoothmoves.app.feature.boxes.BoxDetailRoute
 import com.smoothmoves.app.feature.boxes.BoxDetailViewModel
 import com.smoothmoves.app.feature.boxes.BoxesRoute
 import com.smoothmoves.app.feature.boxes.BoxesViewModel
+import com.smoothmoves.app.feature.budget.BudgetRoute
+import com.smoothmoves.app.feature.budget.BudgetViewModel
 import com.smoothmoves.app.feature.dashboard.DashboardRoute
 import com.smoothmoves.app.feature.dashboard.DashboardViewModel
 import com.smoothmoves.app.feature.labels.LabelsMode
@@ -74,6 +76,8 @@ import com.smoothmoves.app.feature.moves.MoveSettingsRoute
 import com.smoothmoves.app.feature.moves.MoveSettingsViewModel
 import com.smoothmoves.app.feature.people.PeopleSpacesRoute
 import com.smoothmoves.app.feature.people.PeopleSpacesViewModel
+import com.smoothmoves.app.feature.plan.PlanRoute
+import com.smoothmoves.app.feature.plan.PlanViewModel
 import com.smoothmoves.app.feature.scan.ScanRoute
 import com.smoothmoves.app.feature.scan.ScanViewModel
 import com.smoothmoves.app.ui.components.CenteredScreenPane
@@ -96,6 +100,16 @@ fun SmoothMovesAppRoot(
     val session by container.sessionCoordinator.session.collectAsStateWithLifecycle()
     val syncState by container.syncStatusMonitor.syncState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
+
+    val devPassCallback: (() -> Unit)? = if (container.devPassGateway.isAvailable) {
+        {
+            coroutineScope.launch {
+                container.devPassGateway.activateDevPass()
+            }
+        }
+    } else {
+        null
+    }
 
     when (val activeSession = session) {
         AppSession.Restoring -> {
@@ -143,6 +157,7 @@ fun SmoothMovesAppRoot(
             ) { innerPadding ->
                 AuthRoute(
                     viewModel = authViewModel,
+                    onDevPass = devPassCallback,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -175,6 +190,7 @@ fun SmoothMovesAppRoot(
                 ChooseMoveRoute(
                     moves = activeSession.moves,
                     viewModel = chooseViewModel,
+                    onDevPass = devPassCallback,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -262,6 +278,35 @@ fun SmoothMovesAppRoot(
                     )
                     ScanRoute(viewModel = scanVm)
                 },
+                planContent = {
+                    val planVm: PlanViewModel = viewModel(
+                        key = "plan_$moveId",
+                        factory = PlanViewModel.factory(
+                            moveId = moveId,
+                            currentUid = currentUid,
+                            clock = container.clock,
+                            moveRepository = container.moveRepository,
+                            taskRepository = container.taskRepository,
+                            personRepository = container.personRepository,
+                            networkMonitor = container.networkMonitor,
+                        ),
+                    )
+                    PlanRoute(viewModel = planVm)
+                },
+                budgetContent = {
+                    val budgetVm: BudgetViewModel = viewModel(
+                        key = "budget_$moveId",
+                        factory = BudgetViewModel.factory(
+                            moveId = moveId,
+                            currentUid = currentUid,
+                            clock = container.clock,
+                            moveRepository = container.moveRepository,
+                            budgetRepository = container.budgetRepository,
+                            networkMonitor = container.networkMonitor,
+                        ),
+                    )
+                    BudgetRoute(viewModel = budgetVm)
+                },
                 boxDetailContent = { boxId, navController ->
                     val detailVm: BoxDetailViewModel = viewModel(
                         key = "box_detail_${moveId}_$boxId",
@@ -327,6 +372,8 @@ fun SmoothMovesAppRoot(
                             networkMonitor = container.networkMonitor,
                             onSwitchMove = container.sessionCoordinator::openMoveSwitcher,
                             onMoveExited = container.sessionCoordinator::handleMoveLeftOrDeleted,
+                            clock = container.clock,
+                            taskRepository = container.taskRepository,
                         ),
                     )
                     MoveSettingsRoute(viewModel = settingsVm)
@@ -373,6 +420,8 @@ fun SmoothMovesNavHost(
     homeContent: (@Composable (NavHostController) -> Unit)? = null,
     boxesContent: (@Composable (NavHostController) -> Unit)? = null,
     scanContent: (@Composable (NavHostController) -> Unit)? = null,
+    planContent: (@Composable () -> Unit)? = null,
+    budgetContent: (@Composable () -> Unit)? = null,
     boxDetailContent: (@Composable (String, NavHostController) -> Unit)? = null,
     labelsContent: (@Composable (NavHostController) -> Unit)? = null,
     peopleSpacesContent: (@Composable () -> Unit)? = null,
@@ -504,21 +553,29 @@ fun SmoothMovesNavHost(
             }
             composable(AppRoutes.PLAN) {
                 InMoveTabGate(syncState = syncState) {
-                    CenteredScreenPane {
-                        EmptyStateSection(
-                            titleRes = R.string.empty_plan_title,
-                            bodyRes = R.string.empty_plan_subtitle,
-                        )
+                    if (planContent != null) {
+                        planContent()
+                    } else {
+                        CenteredScreenPane {
+                            EmptyStateSection(
+                                titleRes = R.string.empty_plan_title,
+                                bodyRes = R.string.empty_plan_subtitle,
+                            )
+                        }
                     }
                 }
             }
             composable(AppRoutes.BUDGET) {
                 InMoveTabGate(syncState = syncState) {
-                    CenteredScreenPane {
-                        EmptyStateSection(
-                            titleRes = R.string.empty_budget_title,
-                            bodyRes = R.string.empty_budget_subtitle,
-                        )
+                    if (budgetContent != null) {
+                        budgetContent()
+                    } else {
+                        CenteredScreenPane {
+                            EmptyStateSection(
+                                titleRes = R.string.empty_budget_title,
+                                bodyRes = R.string.empty_budget_subtitle,
+                            )
+                        }
                     }
                 }
             }

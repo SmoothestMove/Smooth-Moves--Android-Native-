@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
+import com.smoothmoves.app.BuildConfig
 import com.smoothmoves.app.data.repo.SnapshotMetadataSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
@@ -46,7 +47,7 @@ internal object FirestoreListenerHelpers {
                         )
                         val mapped = snapshot.documents.mapNotNull { doc ->
                             runCatching { mapper(doc) }
-                                .onFailure { Log.d(TAG, "Skipped invalid doc id=${doc.id}") }
+                                .onFailure { logSkippedDocId(doc.id) }
                                 .getOrNull()
                         }
                         trySend(mapped)
@@ -94,7 +95,7 @@ internal object FirestoreListenerHelpers {
                         )
                         val value = if (snapshot.exists()) {
                             runCatching { mapper(snapshot) }
-                                .onFailure { Log.d(TAG, "Skipped invalid doc id=${snapshot.id}") }
+                                .onFailure { logSkippedDocId(snapshot.id) }
                                 .getOrNull()
                         } else {
                             null
@@ -132,7 +133,7 @@ internal object FirestoreListenerHelpers {
                     if (snapshot != null) {
                         val mapped = snapshot.documents.mapNotNull { doc ->
                             runCatching { mapper(doc) }
-                                .onFailure { Log.d(TAG, "Skipped invalid user doc id=${doc.id}") }
+                                .onFailure { logSkippedDocId(doc.id) }
                                 .getOrNull()
                         }
                         trySend(mapped)
@@ -154,6 +155,12 @@ internal object FirestoreListenerHelpers {
     ) {
         if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
             metadataSink.onPermissionDenied(moveId)
+        }
+    }
+
+    private fun logSkippedDocId(docId: String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Skipped invalid doc id=$docId")
         }
     }
 }

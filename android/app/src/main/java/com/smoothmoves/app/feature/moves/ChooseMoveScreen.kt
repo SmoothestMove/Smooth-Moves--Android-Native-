@@ -48,6 +48,7 @@ fun ChooseMoveRoute(
     moves: List<MoveSummaryItem>,
     viewModel: ChooseMoveViewModel,
     modifier: Modifier = Modifier,
+    onDevPass: (() -> Unit)? = null,
 ) {
     LaunchedEffect(moves) {
         viewModel.updateAvailableMoves(moves)
@@ -62,6 +63,7 @@ fun ChooseMoveRoute(
         onJoinCodeChange = viewModel::onJoinCodeChange,
         onSubmitJoin = viewModel::submitJoinMove,
         onSignOut = viewModel::signOut,
+        onDevPass = onDevPass,
         modifier = modifier,
     )
 }
@@ -78,6 +80,7 @@ fun ChooseMoveScreen(
     onSubmitJoin: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onDevPass: (() -> Unit)? = null,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     val extended = SmoothMovesThemeTokens.extendedColors
@@ -122,6 +125,22 @@ fun ChooseMoveScreen(
             onJoinCodeChange = onJoinCodeChange,
             onSubmitJoin = onSubmitJoin,
         )
+
+        if (onDevPass != null) {
+            OutlinedButton(
+                onClick = onDevPass,
+                enabled = !state.isSubmitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.tier2),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(
+                    text = stringResource(R.string.action_dev_pass),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
 
         OutlinedButton(
             onClick = onSignOut,

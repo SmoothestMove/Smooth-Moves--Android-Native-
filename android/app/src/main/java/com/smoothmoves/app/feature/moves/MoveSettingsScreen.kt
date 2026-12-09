@@ -4,27 +4,32 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,17 +39,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.R
+import com.smoothmoves.app.core.Money
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.MoveRole
+import com.smoothmoves.app.feature.budget.SetBudgetTotalDialog
 import com.smoothmoves.app.ui.components.CenteredScreenPane
+import com.smoothmoves.app.ui.components.MoveDatePickerDialog
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SemanticBanner
+import com.smoothmoves.app.ui.components.UpdateTaskDatesConfirmDialog
 import com.smoothmoves.app.ui.theme.SmoothMovesIcons
 import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
 import com.smoothmoves.app.ui.theme.SmoothMovesTargets
 import com.smoothmoves.app.ui.theme.SmoothMovesThemeTokens
-import java.time.Instant
-import java.time.ZoneOffset
 
 @Composable
 fun MoveSettingsRoute(
@@ -57,6 +64,15 @@ fun MoveSettingsRoute(
         onNameChange = viewModel::onNameChange,
         onSaveName = viewModel::saveMoveName,
         onMoveDateChange = viewModel::updateMoveDate,
+        onConfirmRecomputeDates = viewModel::confirmRecomputeTaskDates,
+        onDismissRecomputeDates = viewModel::dismissRecomputeTaskDates,
+        onUndoRecomputedDates = viewModel::undoRecomputedDates,
+        onDatesUndoDismissed = viewModel::clearDatesUndo,
+        onOpenBudgetTotal = viewModel::openBudgetTotalDialog,
+        onDismissBudgetTotal = viewModel::dismissBudgetTotalDialog,
+        onBudgetTotalInputChange = viewModel::onBudgetTotalInputChange,
+        onSaveBudgetTotal = viewModel::saveBudgetTotal,
+        onClearBudgetTotal = viewModel::clearBudgetTotal,
         onRequestRotateCode = viewModel::requestRotateJoinCode,
         onDismissRotateCode = viewModel::dismissRotateJoinCode,
         onConfirmRotateCode = viewModel::confirmRotateJoinCode,
@@ -75,13 +91,21 @@ fun MoveSettingsRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoveSettingsScreen(
     state: MoveSettingsUiState,
     onNameChange: (String) -> Unit,
     onSaveName: () -> Unit,
     onMoveDateChange: (String?) -> Unit,
+    onConfirmRecomputeDates: () -> Unit = {},
+    onDismissRecomputeDates: () -> Unit = {},
+    onUndoRecomputedDates: () -> Unit = {},
+    onDatesUndoDismissed: () -> Unit = {},
+    onOpenBudgetTotal: () -> Unit = {},
+    onDismissBudgetTotal: () -> Unit = {},
+    onBudgetTotalInputChange: (String) -> Unit = {},
+    onSaveBudgetTotal: () -> Unit = {},
+    onClearBudgetTotal: () -> Unit = {},
     onRequestRotateCode: () -> Unit,
     onDismissRotateCode: () -> Unit,
     onConfirmRotateCode: () -> Unit,
@@ -99,10 +123,35 @@ fun MoveSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val privacyUrl = stringResource(R.string.privacy_policy_url)
     val extended = SmoothMovesThemeTokens.extendedColors
+    val undoLabel = stringResource(R.string.action_undo)
+    val datesUpdatedCount = state.pendingDatesUndo?.updatedCount ?: 0
+    val datesUndoMsg = if (datesUpdatedCount > 0) {
+        stringResource(R.string.snackbar_task_dates_updated, datesUpdatedCount)
+    } else {
+        null
+    }
 
-    CenteredScreenPane(modifier = modifier) {
+    LaunchedEffect(state.pendingDatesUndo?.eventId) {
+        if (state.pendingDatesUndo != null && datesUndoMsg != null) {
+            val res = snackbarHostState.showSnackbar(
+                message = datesUndoMsg,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Long,
+            )
+            if (res == SnackbarResult.ActionPerformed) onUndoRecomputedDates() else onDatesUndoDismissed()
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
+    CenteredScreenPane(modifier = Modifier.padding(innerPadding)) {
         state.messageRes?.let { msgRes ->
             SemanticBanner(
                 iconRes = if (state.isErrorMessage) SmoothMovesIcons.Error else SmoothMovesIcons.CheckCircle,
@@ -182,6 +231,25 @@ fun MoveSettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            OutlinedButton(
+                onClick = onOpenBudgetTotal,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = SmoothMovesTargets.tier2),
+            ) {
+                val currency = state.move?.currency ?: Money.DEFAULT_CURRENCY
+                val totalMinor = state.move?.budgetTotalMinor
+                val label = if (totalMinor != null && totalMinor > 0L) {
+                    stringResource(
+                        R.string.budget_total_value_format,
+                        Money.formatCurrency(totalMinor, currencyCode = currency),
+                    )
+                } else {
+                    stringResource(R.string.budget_set_total_card_title)
+                }
+                Text(text = label)
+            }
         }
 
         if (state.isOwner) {
@@ -233,33 +301,54 @@ fun MoveSettingsScreen(
                 Text(text = stringResource(R.string.action_delete_move))
             }
         }
+
+        TextButton(
+            onClick = {
+                val intent = Intent(Intent.ACTION_VIEW, privacyUrl.toUri())
+                runCatching { context.startActivity(intent) }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(
+                    minWidth = SmoothMovesTargets.floor,
+                    minHeight = SmoothMovesTargets.floor,
+                ),
+        ) {
+            Text(text = stringResource(R.string.auth_privacy_policy))
+        }
+    }
     }
 
     if (showDatePicker) {
-        val pickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val iso = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
-                            onMoveDateChange(iso)
-                        }
-                        showDatePicker = false
-                    },
-                ) {
-                    Text(text = stringResource(R.string.action_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
+        MoveDatePickerDialog(
+            currentIsoDate = state.move?.moveDate,
+            today = state.today,
+            allowClear = true,
+            showPastDateWarning = true,
+            onDateSelected = onMoveDateChange,
+            onDismiss = { showDatePicker = false },
+        )
+    }
+
+    state.pendingDateRecompute?.let { pending ->
+        UpdateTaskDatesConfirmDialog(
+            changedTaskCount = pending.count,
+            onConfirmUpdate = onConfirmRecomputeDates,
+            onKeepCurrentDates = onDismissRecomputeDates,
+        )
+    }
+
+    if (state.showBudgetTotalDialog) {
+        SetBudgetTotalDialog(
+            amountInput = state.budgetTotalInput,
+            currencyCode = state.move?.currency ?: Money.DEFAULT_CURRENCY,
+            hasExistingTotal = (state.move?.budgetTotalMinor ?: 0L) > 0L,
+            parseError = state.budgetTotalError,
+            onAmountInputChange = onBudgetTotalInputChange,
+            onClearTotal = onClearBudgetTotal,
+            onDismiss = onDismissBudgetTotal,
+            onSave = onSaveBudgetTotal,
+        )
     }
 
     MoveSettingsDialogs(

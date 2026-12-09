@@ -149,9 +149,29 @@ class AccountViewModel(
     fun confirmDeleteAccount() {
         val current = uiState.value
         if (current.isSubmitting) return
+        if (!current.isOnline) {
+            draft.update {
+                it.copy(
+                    showDeleteDialog = false,
+                    reauthPassword = "",
+                    messageRes = R.string.error_network_required,
+                    isErrorMessage = true,
+                )
+            }
+            return
+        }
+        if (current.usesPasswordProvider && current.reauthPassword.isBlank()) {
+            draft.update {
+                it.copy(
+                    messageRes = R.string.error_auth_reauth_required,
+                    isErrorMessage = true,
+                )
+            }
+            return
+        }
         draft.update { it.copy(isSubmitting = true, showDeleteDialog = false) }
         viewModelScope.launch {
-            if (current.usesPasswordProvider && current.reauthPassword.isNotEmpty()) {
+            if (current.usesPasswordProvider) {
                 val reauth = authRepository.reauthenticateWithPassword(current.reauthPassword)
                 if (reauth is AppResult.Failure) {
                     draft.update {

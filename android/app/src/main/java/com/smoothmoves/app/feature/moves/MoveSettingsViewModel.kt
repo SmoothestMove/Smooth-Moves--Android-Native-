@@ -6,15 +6,25 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.smoothmoves.app.R
 import com.smoothmoves.app.core.AppResult
+import com.smoothmoves.app.core.Clock
 import com.smoothmoves.app.core.Codes
+import com.smoothmoves.app.core.Ids
+import com.smoothmoves.app.core.Money
+import com.smoothmoves.app.core.MoneyParseError
+import com.smoothmoves.app.core.SystemClock
 import com.smoothmoves.app.data.repo.MemberRepository
 import com.smoothmoves.app.data.repo.MoveRepository
+import com.smoothmoves.app.data.repo.TaskRepository
 import com.smoothmoves.app.data.session.FunctionsClient
 import com.smoothmoves.app.data.session.NetworkMonitor
 import com.smoothmoves.app.domain.model.JoinCodeInfo
 import com.smoothmoves.app.domain.model.Member
 import com.smoothmoves.app.domain.model.Move
 import com.smoothmoves.app.domain.model.MoveRole
+import com.smoothmoves.app.domain.model.Task
+import com.smoothmoves.app.domain.rules.PlannerDates
+import com.smoothmoves.app.domain.rules.TaskDueUpdate
+import com.smoothmoves.app.feature.plan.PendingDateRecompute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,11 +32,19 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.ZoneOffset
+
+data class SettingsDatesUndo(
+    val eventId: String,
+    val reverseUpdates: List<TaskDueUpdate>,
+    val updatedCount: Int,
+)
 
 data class MoveSettingsUiState(
     val moveId: String,
     val currentUid: String,
+    val today: LocalDate = LocalDate.of(2027, 1, 1),
     val role: MoveRole = MoveRole.MEMBER,
     val move: Move? = null,
     val editedName: String = "",
@@ -41,6 +59,11 @@ data class MoveSettingsUiState(
     val showLeaveConfirm: Boolean = false,
     val showDeleteMoveDialog: Boolean = false,
     val deleteConfirmationInput: String = "",
+    val showBudgetTotalDialog: Boolean = false,
+    val budgetTotalInput: String = "",
+    val budgetTotalError: MoneyParseError? = null,
+    val pendingDateRecompute: PendingDateRecompute? = null,
+    val pendingDatesUndo: SettingsDatesUndo? = null,
     @param:StringRes val nameErrorRes: Int? = null,
     @param:StringRes val messageRes: Int? = null,
     val isErrorMessage: Boolean = false,
@@ -66,6 +89,8 @@ class MoveSettingsViewModel(
     private val networkMonitor: NetworkMonitor,
     private val onSwitchMove: suspend () -> Unit,
     private val onMoveExited: suspend (String) -> Unit,
+    private val clock: Clock = SystemClock,
+    private val taskRepository: TaskRepository? = null,
 ) : ViewModel() {
 
     private data class LocalState(
@@ -76,6 +101,11 @@ class MoveSettingsViewModel(
         val showLeaveConfirm: Boolean = false,
         val showDeleteMoveDialog: Boolean = false,
         val deleteConfirmationInput: String = "",
+        val showBudgetTotalDialog: Boolean = false,
+        val budgetTotalInput: String = "",
+        val budgetTotalError: MoneyParseError? = null,
+        val pendingDateRecompute: PendingDateRecompute? = null,
+        val pendingDatesUndo: SettingsDatesUndo? = null,
         val nameErrorRes: Int? = null,
         val messageRes: Int? = null,
         val isErrorMessage: Boolean = false,
@@ -83,6 +113,15 @@ class MoveSettingsViewModel(
     )
 
     private val localState = MutableStateFlow(LocalState())
+    private val latestTasks = MutableStateFlow<List<Task>>(emptyList())
+
+    init {
+        taskRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.observeTasks(moveId).collect { latestTasks.value = it }
+            }
+        }
+    }
 
     val uiState: StateFlow<MoveSettingsUiState> = combine(
         moveRepository.observeMove(moveId),
@@ -99,6 +138,7 @@ class MoveSettingsViewModel(
         MoveSettingsUiState(
             moveId = moveId,
             currentUid = currentUid,
+            today = clock.today(),
             role = resolvedRole,
             move = move,
             editedName = local.editedName ?: move?.name.orEmpty(),
@@ -113,6 +153,11 @@ class MoveSettingsViewModel(
             showLeaveConfirm = local.showLeaveConfirm,
             showDeleteMoveDialog = local.showDeleteMoveDialog,
             deleteConfirmationInput = local.deleteConfirmationInput,
+            showBudgetTotalDialog = local.showBudgetTotalDialog,
+            budgetTotalInput = local.budgetTotalInput,
+            budgetTotalError = local.budgetTotalError,
+            pendingDateRecompute = local.pendingDateRecompute,
+            pendingDatesUndo = local.pendingDatesUndo,
             nameErrorRes = local.nameErrorRes,
             messageRes = local.messageRes,
             isErrorMessage = local.isErrorMessage,
@@ -147,7 +192,129 @@ class MoveSettingsViewModel(
     fun updateMoveDate(newMoveDate: String?) {
         moveRepository.updateMoveDate(moveId = moveId, moveDate = newMoveDate, actorUid = currentUid)
         val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
-        localState.update { it.copy(messageRes = feedback, isErrorMessage = false) }
+        val recompute = if (taskRepository != null) {
+            PlannerDates.recompute(latestTasks.value, newMoveDate)
+        } else {
+            null
+        }
+        if (recompute != null && recompute.changedCount > 0) {
+            localState.update {
+                it.copy(
+                    messageRes = feedback,
+                    isErrorMessage = false,
+                    pendingDateRecompute = PendingDateRecompute(
+                        targetMoveDate = newMoveDate,
+                        updates = recompute.updates,
+                    ),
+                )
+            }
+        } else {
+            localState.update { it.copy(messageRes = feedback, isErrorMessage = false) }
+        }
+    }
+
+    fun dismissRecomputeTaskDates() {
+        localState.update { it.copy(pendingDateRecompute = null) }
+    }
+
+    fun confirmRecomputeTaskDates() {
+        val pending = localState.value.pendingDateRecompute ?: return
+        val repo = taskRepository ?: return
+        repo.applyDateUpdatesBatch(
+            moveId = moveId,
+            updates = pending.updates,
+            dueSourceOverride = null,
+            actorUid = currentUid,
+        )
+        val reverse = pending.updates.map { u ->
+            TaskDueUpdate(taskId = u.taskId, previousDueDate = u.newDueDate, newDueDate = u.previousDueDate)
+        }
+        localState.update {
+            it.copy(
+                pendingDateRecompute = null,
+                pendingDatesUndo = SettingsDatesUndo(
+                    eventId = Ids.newId(),
+                    reverseUpdates = reverse,
+                    updatedCount = pending.count,
+                ),
+            )
+        }
+    }
+
+    fun undoRecomputedDates() {
+        val undo = localState.value.pendingDatesUndo ?: return
+        taskRepository?.applyDateUpdatesBatch(
+            moveId = moveId,
+            updates = undo.reverseUpdates,
+            dueSourceOverride = null,
+            actorUid = currentUid,
+        )
+        localState.update { it.copy(pendingDatesUndo = null) }
+    }
+
+    fun clearDatesUndo() {
+        localState.update { it.copy(pendingDatesUndo = null) }
+    }
+
+    fun openBudgetTotalDialog() {
+        val move = uiState.value.move
+        val currency = move?.currency ?: Money.DEFAULT_CURRENCY
+        val currentTotal = move?.budgetTotalMinor
+        val formatted = if (currentTotal != null && currentTotal > 0L) {
+            Money.formatAmount(currentTotal, currencyCode = currency)
+        } else {
+            ""
+        }
+        localState.update {
+            it.copy(
+                showBudgetTotalDialog = true,
+                budgetTotalInput = formatted,
+                budgetTotalError = null,
+            )
+        }
+    }
+
+    fun dismissBudgetTotalDialog() {
+        localState.update { it.copy(showBudgetTotalDialog = false, budgetTotalError = null) }
+    }
+
+    fun onBudgetTotalInputChange(value: String) {
+        localState.update { it.copy(budgetTotalInput = value, budgetTotalError = null) }
+    }
+
+    fun saveBudgetTotal() {
+        val currency = uiState.value.move?.currency ?: Money.DEFAULT_CURRENCY
+        when (val res = Money.parse(localState.value.budgetTotalInput, currencyCode = currency, allowZero = false)) {
+            is AppResult.Success -> {
+                moveRepository.updateBudgetTotal(moveId = moveId, budgetTotalMinor = res.value, actorUid = currentUid)
+                val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
+                localState.update {
+                    it.copy(
+                        showBudgetTotalDialog = false,
+                        budgetTotalError = null,
+                        messageRes = feedback,
+                        isErrorMessage = false,
+                    )
+                }
+            }
+            is AppResult.Failure -> {
+                localState.update { it.copy(budgetTotalError = res.error) }
+            }
+        }
+    }
+
+    fun clearBudgetTotal() {
+        moveRepository.updateBudgetTotal(moveId = moveId, budgetTotalMinor = null, actorUid = currentUid)
+        val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
+        localState.update {
+            it.copy(
+                showBudgetTotalDialog = false,
+                budgetTotalInput = "",
+                budgetTotalError = null,
+                messageRes = feedback,
+                isErrorMessage = false,
+            )
+        }
     }
 
     fun requestRotateJoinCode() {
@@ -299,6 +466,8 @@ class MoveSettingsViewModel(
             networkMonitor: NetworkMonitor,
             onSwitchMove: suspend () -> Unit,
             onMoveExited: suspend (String) -> Unit,
+            clock: Clock = SystemClock,
+            taskRepository: TaskRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -313,6 +482,8 @@ class MoveSettingsViewModel(
                     networkMonitor = networkMonitor,
                     onSwitchMove = onSwitchMove,
                     onMoveExited = onMoveExited,
+                    clock = clock,
+                    taskRepository = taskRepository,
                 ) as T
             }
         }

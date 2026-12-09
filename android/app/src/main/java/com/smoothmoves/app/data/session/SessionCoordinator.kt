@@ -7,6 +7,8 @@ import com.smoothmoves.app.domain.model.MoveRef
 import com.smoothmoves.app.domain.model.MoveRole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -161,7 +163,7 @@ class SessionCoordinator(
         handleMoveLeftOrDeleted(moveId)
     }
 
-    suspend fun signOutAndClearCache() {
+    suspend fun signOutAndClearCache() = withContext(NonCancellable) {
         cacheCleaner.stopAllListeners()
         syncStatusMonitor.resetAll()
         authRepository.signOut()

@@ -47,7 +47,7 @@ class FirestoreProvider(
         get() = FirebaseApp.getApps(appContext).isNotEmpty()
 
     fun ensureAppCheckInstalled() {
-        if (!isFirebaseConfigured) return
+        if (!isFirebaseConfigured || useEmulators) return
         synchronized(lock) {
             if (!appCheckInstalled) {
                 AppCheckInstaller.install(FirebaseAppCheck.getInstance())

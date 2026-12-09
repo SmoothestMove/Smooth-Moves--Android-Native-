@@ -35,23 +35,34 @@ import com.smoothmoves.app.domain.rules.BudgetThresholdState
 import com.smoothmoves.app.domain.rules.MilestoneProgress
 import com.smoothmoves.app.domain.rules.PersonProgressSlice
 import com.smoothmoves.app.domain.rules.PlannerDateBucket
+import com.smoothmoves.app.domain.rules.PlannerDates
 import com.smoothmoves.app.domain.rules.PlannerViews
 import com.smoothmoves.app.domain.rules.SpaceProgressSlice
 import com.smoothmoves.app.domain.rules.StatusRules
+import com.smoothmoves.app.domain.rules.TaskDueUpdate
+import com.smoothmoves.app.feature.plan.PendingDateRecompute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 
 data class RemovedUnusedLabelsUndo(
     val eventId: String,
     val deletedBoxes: List<Box>,
 )
 
+data class DashboardDatesUndo(
+    val eventId: String,
+    val reverseUpdates: List<TaskDueUpdate>,
+    val updatedCount: Int,
+)
+
 data class DashboardUiState(
     val move: Move? = null,
+    val today: LocalDate = LocalDate.of(2027, 1, 1),
     val countdown: MoveCountdown = MoveCountdown.Unset,
     val totalBoxesCount: Int = 0,
     val linkedMePerson: Person? = null,
@@ -60,6 +71,8 @@ data class DashboardUiState(
     val unusedPreparedBoxesCount: Int = 0,
     val showRemoveUnusedConfirm: Boolean = false,
     val pendingUnusedLabelsUndo: RemovedUnusedLabelsUndo? = null,
+    val pendingDateRecompute: PendingDateRecompute? = null,
+    val pendingDatesUndo: DashboardDatesUndo? = null,
     val showPersonBreakdown: Boolean = false,
     val showSpaceBreakdown: Boolean = false,
     val personBreakdown: List<PersonProgressSlice> = emptyList(),
@@ -83,7 +96,7 @@ class DashboardViewModel(
     private val moveId: String,
     private val currentUid: String,
     private val clock: Clock,
-    moveRepository: MoveRepository,
+    private val moveRepository: MoveRepository,
     memberRepository: MemberRepository,
     private val boxRepository: BoxRepository,
     personRepository: PersonRepository,
@@ -99,6 +112,8 @@ class DashboardViewModel(
         val showSpaceBreakdown: Boolean,
         val showRemoveUnusedConfirm: Boolean = false,
         val pendingUnusedLabelsUndo: RemovedUnusedLabelsUndo? = null,
+        val pendingDateRecompute: PendingDateRecompute? = null,
+        val pendingDatesUndo: DashboardDatesUndo? = null,
     )
 
     private val localState = MutableStateFlow(
@@ -110,6 +125,7 @@ class DashboardViewModel(
     )
 
     private val latestBoxes = MutableStateFlow<List<Box>>(emptyList())
+    private val latestTasks = MutableStateFlow<List<Task>>(emptyList())
     private val repairedEntryIdsByBox = mutableMapOf<String, String>()
 
     private val boxesAndRosterFlow = combine(
@@ -137,6 +153,7 @@ class DashboardViewModel(
         localState,
     ) { roster, planBudget, local ->
         latestBoxes.value = roster.boxes
+        latestTasks.value = planBudget.tasks
         repairDivergentBoxStatuses(roster.boxes, roster.activity)
 
         val linkedMe = roster.people.firstOrNull { it.linkedUid == currentUid && !it.isArchived }
@@ -157,6 +174,7 @@ class DashboardViewModel(
 
         DashboardUiState(
             move = planBudget.move,
+            today = clock.today(),
             countdown = DateMath.countdown(clock, planBudget.move?.moveDate),
             totalBoxesCount = roster.boxes.size,
             linkedMePerson = linkedMe,
@@ -165,6 +183,8 @@ class DashboardViewModel(
             unusedPreparedBoxesCount = unusedPrepared.size,
             showRemoveUnusedConfirm = local.showRemoveUnusedConfirm && unusedPrepared.isNotEmpty(),
             pendingUnusedLabelsUndo = local.pendingUnusedLabelsUndo,
+            pendingDateRecompute = local.pendingDateRecompute,
+            pendingDatesUndo = local.pendingDatesUndo,
             showPersonBreakdown = local.showPersonBreakdown,
             showSpaceBreakdown = local.showSpaceBreakdown,
             personBreakdown = MilestoneProgress.byPerson(roster.boxes, roster.people),
@@ -263,6 +283,63 @@ class DashboardViewModel(
 
     fun clearUnusedLabelsUndo() {
         localState.update { it.copy(pendingUnusedLabelsUndo = null) }
+    }
+
+    fun onMoveDateSelected(newMoveDate: String?) {
+        moveRepository.updateMoveDate(moveId = moveId, moveDate = newMoveDate, actorUid = currentUid)
+        val recompute = PlannerDates.recompute(latestTasks.value, newMoveDate)
+        if (recompute.changedCount > 0) {
+            localState.update {
+                it.copy(
+                    pendingDateRecompute = PendingDateRecompute(
+                        targetMoveDate = newMoveDate,
+                        updates = recompute.updates,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun dismissRecomputeTaskDates() {
+        localState.update { it.copy(pendingDateRecompute = null) }
+    }
+
+    fun confirmRecomputeTaskDates() {
+        val pending = localState.value.pendingDateRecompute ?: return
+        taskRepository.applyDateUpdatesBatch(
+            moveId = moveId,
+            updates = pending.updates,
+            dueSourceOverride = null,
+            actorUid = currentUid,
+        )
+        val reverse = pending.updates.map { u ->
+            TaskDueUpdate(taskId = u.taskId, previousDueDate = u.newDueDate, newDueDate = u.previousDueDate)
+        }
+        localState.update {
+            it.copy(
+                pendingDateRecompute = null,
+                pendingDatesUndo = DashboardDatesUndo(
+                    eventId = Ids.newId(),
+                    reverseUpdates = reverse,
+                    updatedCount = pending.count,
+                ),
+            )
+        }
+    }
+
+    fun undoRecomputedDates() {
+        val undo = localState.value.pendingDatesUndo ?: return
+        taskRepository.applyDateUpdatesBatch(
+            moveId = moveId,
+            updates = undo.reverseUpdates,
+            dueSourceOverride = null,
+            actorUid = currentUid,
+        )
+        localState.update { it.copy(pendingDatesUndo = null) }
+    }
+
+    fun clearDatesUndo() {
+        localState.update { it.copy(pendingDatesUndo = null) }
     }
 
     fun toggleTaskCompleted(task: Task) {

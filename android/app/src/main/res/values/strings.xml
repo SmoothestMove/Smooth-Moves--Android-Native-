@@ -83,6 +83,7 @@
     <string name="auth_submit_sign_in">Sign in</string>
     <string name="auth_submit_create">Create account</string>
     <string name="auth_google_sign_in">Continue with Google</string>
+    <string name="action_dev_pass">Dev Pass</string>
     <string name="auth_forgot_password">Forgot password?</string>
     <string name="auth_forgot_password_title">Reset password</string>
     <string name="auth_forgot_password_send">Send reset email</string>
@@ -385,4 +386,155 @@
     <string name="phase_day_before">Day Before the Move</string>
     <string name="phase_move_day">Move Day</string>
     <string name="phase_post_move">Post-Move</string>
+    <string name="phase_unknown">Other Tasks</string>
+
+    <!-- Move Date & Smart Planner (S5: F-PLN-1..9, F-TSK-1..7) -->
+    <string name="move_date_card_title">Your move date</string>
+    <string name="move_date_unset_banner_title">Set your move date</string>
+    <string name="move_date_unset_banner_body">Pick your moving day once to automatically schedule your checklist tasks around it.</string>
+    <string name="action_set_move_date">Set move date</string>
+    <string name="action_change_move_date">Change move date</string>
+    <string name="warning_move_date_in_past">This date is in the past. You can still save it.</string>
+    <string name="confirm_recompute_dates_title">Update %1$d task dates?</string>
+    <string name="confirm_recompute_dates_body">This updates %1$d scheduled checklist tasks to match your move date. Completed tasks and manual dates stay unchanged.</string>
+    <string name="action_update_task_dates">Update dates</string>
+    <string name="action_keep_task_dates">Keep current dates</string>
+    <string name="snackbar_task_dates_updated">Updated %1$d task dates.</string>
+
+    <string name="plan_view_by_phase">By phase</string>
+    <string name="plan_view_by_date">By date</string>
+    <string name="plan_search_label">Search tasks</string>
+    <string name="plan_filter_status_all">All tasks</string>
+    <string name="plan_filter_status_open">Open</string>
+    <string name="plan_filter_status_done">Done</string>
+    <string name="plan_filter_all_people">All helpers</string>
+    <string name="plan_no_due_date">No date</string>
+    <string name="plan_due_date_format">Due %1$s</string>
+    <string name="plan_subtasks_progress_format">%1$d of %2$d subtasks done</string>
+    <string name="plan_phase_done_format">%1$d of %2$d done</string>
+    <string name="plan_phase_window_anytime">Any time</string>
+    <string name="plan_phase_window_weeks_before">About %1$d weeks before move day</string>
+    <string name="plan_phase_window_one_week_before">About 1 week before move day</string>
+    <string name="plan_phase_window_day_before">Day before move day</string>
+    <string name="plan_phase_window_move_day">Move day</string>
+    <string name="plan_phase_window_post_move">First month after move day</string>
+
+    <string name="plan_bucket_overdue">Overdue</string>
+    <string name="plan_bucket_today">Today</string>
+    <string name="plan_bucket_this_week">This week</string>
+    <string name="plan_bucket_next_two_weeks">Next 2 weeks</string>
+    <string name="plan_bucket_later">Later</string>
+    <string name="plan_bucket_no_date">No date</string>
+    <string name="plan_bucket_done">Done</string>
+
+    <string name="plan_catch_up_banner_title">%1$d scheduled tasks are overdue</string>
+    <string name="plan_catch_up_banner_body">Move overdue scheduled tasks to today so you can focus on what comes next.</string>
+    <string name="action_catch_up">Catch up</string>
+    <string name="confirm_catch_up_title">Move %1$d overdue tasks to today?</string>
+    <string name="confirm_catch_up_body">Only unfinished scheduled tasks that are past due will move to today (%2$s). Manual dates stay unchanged.</string>
+    <string name="snackbar_catch_up_applied">Moved %1$d overdue tasks to today.</string>
+
+    <string name="plan_empty_tasks_title">No tasks yet</string>
+    <string name="plan_empty_tasks_body">Add a task to start tracking your moving checklist.</string>
+    <string name="plan_no_matching_tasks_title">No matching tasks</string>
+    <string name="plan_no_matching_tasks_body">Clear your search or filters to see all tasks in your plan.</string>
+
+    <string name="action_add_task">Add task</string>
+    <string name="action_edit_task">Edit task</string>
+    <string name="action_delete_task">Delete task</string>
+    <string name="snackbar_task_deleted">%1$s deleted.</string>
+    <string name="task_field_title">Task title</string>
+    <string name="task_field_description">Description (optional)</string>
+    <string name="task_field_phase">Phase</string>
+    <string name="task_phase_selected_format">Phase: %1$s</string>
+    <string name="task_field_priority">Priority</string>
+    <string name="task_field_status">Status</string>
+    <string name="task_field_due_section">Due date</string>
+    <string name="task_due_auto_scheduled_format">Auto-dated from your move date (%1$s)</string>
+    <string name="task_due_auto_awaiting_move_date">Auto-dated from your move date (set move date to calculate)</string>
+    <string name="task_due_manual_format">Custom date: %1$s</string>
+    <string name="action_set_own_date">Set my own date</string>
+    <string name="action_use_move_schedule">Use move-date schedule</string>
+    <string name="task_subtasks_heading">Subtasks</string>
+    <string name="task_new_subtask_label">Add a subtask</string>
+    <string name="action_add_subtask">Add</string>
+    <string name="action_remove_subtask">Remove %1$s</string>
+    <string name="error_task_title_required">Enter a task title (1 to 120 characters).</string>
+
+    <string name="task_status_todo">To do</string>
+    <string name="task_status_in_progress">In progress</string>
+    <string name="task_status_done">Done</string>
+    <string name="task_priority_low">Low</string>
+    <string name="task_priority_medium">Medium</string>
+    <string name="task_priority_high">High</string>
+    <string name="task_priority_critical">Critical</string>
+
+    <!-- Budget (S6: F-BDG-1..9) -->
+    <string name="budget_set_total_card_title">Set your total budget</string>
+    <string name="budget_set_total_card_body" formatted="false">Enter an overall target for your move to get 80% and over-budget alerts, or skip for now and track expenses right away.</string>
+    <string name="action_set_total_budget">Set total budget</string>
+    <string name="action_change_total_budget">Change total</string>
+    <string name="action_clear_total_budget">Clear total</string>
+    <string name="action_dismiss_budget_prompt">Not now</string>
+    <string name="budget_total_field_label">Total moving budget (%1$s)</string>
+
+    <string name="budget_summary_heading">Budget overview</string>
+    <string name="budget_total_value_format">Total: %1$s</string>
+    <string name="budget_total_unset_value">Total: Not set</string>
+    <string name="budget_spent_value_format">Spent: %1$s</string>
+    <string name="budget_remaining_value_format">Remaining: %1$s</string>
+    <string name="budget_planned_info_with_total_format">Planned: %1$s of %2$s</string>
+    <string name="budget_planned_info_no_total_format">Planned across categories: %1$s</string>
+    <string name="budget_banner_warning_format">You\'ve used %1$d%% of your budget</string>
+    <string name="budget_banner_over_format">You\'re over budget by %1$s</string>
+
+    <string name="budget_categories_heading">Categories</string>
+    <string name="action_add_category">Add category</string>
+    <string name="action_edit_category">Edit category</string>
+    <string name="action_delete_category">Delete category</string>
+    <string name="category_field_name">Category name</string>
+    <string name="category_field_planned">Planned amount (%1$s, optional)</string>
+    <string name="category_field_icon">Icon</string>
+    <string name="category_spent_of_planned_format">Spent %1$s of %2$s planned</string>
+    <string name="category_spent_no_plan_format">Spent %1$s · No planned amount</string>
+    <string name="category_a11y_spent_planned_format">%1$s: spent %2$s of %3$s planned (%4$d%%)</string>
+    <string name="category_a11y_spent_only_format">%1$s: spent %2$s, no planned amount set</string>
+    <string name="confirm_move_expenses_delete_title">Delete %1$s?</string>
+    <string name="confirm_move_expenses_delete_body">%1$d expenses use %2$s. Move them to Miscellaneous and delete this category?</string>
+    <string name="action_move_expenses_and_delete">Move %1$d expenses to Miscellaneous and delete</string>
+    <string name="snackbar_category_deleted">%1$s deleted.</string>
+    <string name="error_category_name_required">Enter a category name (1 to 60 characters).</string>
+
+    <string name="category_icon_packing">Boxes &amp; supplies</string>
+    <string name="category_icon_transport">Truck &amp; transport</string>
+    <string name="category_icon_services">Services &amp; labour</string>
+    <string name="category_icon_home">Home essentials</string>
+    <string name="category_icon_food">Food &amp; meals</string>
+    <string name="category_icon_misc">Miscellaneous</string>
+
+    <string name="budget_expenses_heading">Expenses</string>
+    <string name="action_add_expense">Add expense</string>
+    <string name="action_edit_expense">Edit expense</string>
+    <string name="action_delete_expense">Delete expense</string>
+    <string name="expense_field_amount">Amount (%1$s)</string>
+    <string name="expense_field_category">Category</string>
+    <string name="expense_field_date">Date: %1$s</string>
+    <string name="expense_field_merchant">Merchant or payee (optional)</string>
+    <string name="expense_field_note">Note (optional)</string>
+    <string name="expense_unnamed_merchant">Expense</string>
+    <string name="expenses_search_label">Search by merchant or note</string>
+    <string name="expenses_filter_all_categories">All categories</string>
+    <string name="expenses_empty_title">No expenses yet</string>
+    <string name="expenses_empty_body">Add moving expenses as you go to track exact spending against your budget.</string>
+    <string name="expenses_no_matching_title">No matching expenses</string>
+    <string name="expenses_no_matching_body">Clear your search or category filter to see all recorded expenses.</string>
+    <string name="snackbar_expense_deleted">Expense (%1$s) deleted.</string>
+    <string name="error_expense_category_required">Choose a category for this expense.</string>
+
+    <string name="error_money_empty">Enter an amount.</string>
+    <string name="error_money_negative">Amount cannot be negative.</string>
+    <string name="error_money_zero_not_allowed">Enter an amount greater than zero.</string>
+    <string name="error_money_too_many_decimals">Too many decimal places for %1$s.</string>
+    <string name="error_money_not_a_number">Enter a valid number (for example 125.50).</string>
+    <string name="error_money_overflow">Amount is too large.</string>
 </resources>
