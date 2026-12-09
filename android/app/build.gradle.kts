@@ -71,6 +71,10 @@ android {
             )
             signingConfigs.findByName("releaseSigning")?.let {
                 signingConfig = it
+            } ?: run {
+                if (providers.gradleProperty("signReleaseWithDebugKey").orNull == "true") {
+                    signingConfig = signingConfigs.getByName("debug")
+                }
             }
         }
     }
