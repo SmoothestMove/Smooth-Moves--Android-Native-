@@ -25,14 +25,14 @@ Use this document to record bugs, UI/UX feedback, and polish ideas while testing
 
 Mark `[x]` as you review each area and note any quick observations.
 
-- [x] **Sign-In / Create Account** — finding 1.
-- [x] **Choose Move / Join Move** — finding 1.
-- [ ] **Home (Dashboard)** —
-- [x] **Boxes & Box Detail** — Upon scanning a label for the first time, the details page should also allow for an image of the box to be taken and used as its new icon/logo, the ability to take a picture of the contents, the ability to add a staging location (where the box is staged for loading) and a destination location when it is taken from the truck. **NOTE** an additional status marker (Unloaded) needs to be added to the sequence. This is used for any boxes that are taken from the truck but not immediately being taken to its final room location (can be used when moving boxes out of the way to access other boxes)
-- [x] **QR Scan** —
-- [x] **Printable Labels** — labels should be in sets of 9, giving a 2x2 grid. Also, the Members color should be prominent on the labels. Reference docs\shared\labelDesign
+- [ ] **Sign-In / Create Account** —
+- [ ] **Choose Move / Join Move** —
+- [x] **Home (Dashboard)** — reduce the tasks in recent activity to simply show the number of tasks due today. Allow for all categories on the page to have their cards collapse and expand. Turn the progresses into a container that includes cards for box progress, space progress, and member progress (NOTE: the "progress by helper" category should be changed to "Progress by member".
+- [x] **Boxes & Box Detail** — The boxes page as is currently too scattered. The docs\shared\boxesDesign\BoxesPage.png image contains a wireframe for a cleaner design that should be used instead (only apply the layout, maintain the current design scheme). Also, the box details page should have a Member and a Helper chip, if there is no helper assigned, include an "Assign Helper" button in lieu of the helpers name. Clicking this button allows allows for the assignment of a helper. The Box Details screen is also too cluttered, replace the status chips with progress bars and a "Move to [status] button as shown in docs\shared\boxesDesign\BoxDetails_Status.png
+- [ ] **QR Scan** —
+- [x] **Printable Labels** — On the Make Labels page the destination space field is unnecessary, the labels are not given information attached until their first scan. Also the quick add a single box option should also be removed.
 - [ ] **Plan (Tasks & Phases)** —
-- [x] **Budget (Categories & Expenses)** — when creating overall budget the user should be able to choose a preset of either blank or calculated. If calculated is chosen, then the categories are predefined by a choice of short or long distance move options (calculations are made based on statistical data) reference docs\shared\budgetDesign for calculations
+- [x] **Budget (Categories & Expenses)** — Under expenses change the scroll filtering to a dropdown menu for better usability.
 - [ ] **People & Spaces** —
 - [ ] **Move Settings** —
 - [ ] **Account** —
@@ -61,15 +61,15 @@ Copy and fill out a block below for each issue or suggestion.
 
 ### Finding #1
 
-- **Title:** Move code entered at sign up does not bring user into the appropriate move
-- **Screen / Area:** Sign Up / Create Account
-- **Type:** `Bug`
-- **Severity:** `Blocker`
+- **Title:**
+- **Screen / Area:**
+- **Type:** `Bug` | `UI/UX` | `Copy` | `Performance` | `Accessibility` | `Feature Idea`
+- **Severity:** `Blocker` | `Major` | `Minor` | `Nit`
 - **Steps to Reproduce:**
-  1.  Sign up for an account using a valid move code
+  1.
   2.
-- **Expected:** Takes user into the appropriate move and allows confirmation of which Member they are
-- **Actual:** Brings user to the create a move screen where it shows the move code entry field again
+- **Expected:**
+- **Actual:**
 - **Notes / Screenshot:**
 
 ---

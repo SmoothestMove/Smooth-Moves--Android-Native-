@@ -1,5 +1,6 @@
 package com.smoothmoves.app.devpass
 
+import android.app.Activity
 import android.content.Context
 import com.smoothmoves.app.core.AppResult
 import com.smoothmoves.app.core.Clock
@@ -136,6 +137,11 @@ internal object VariantEnvironmentFactory {
             override suspend fun signInWithGoogleIdToken(idToken: String): AppResult<AuthUser, AuthError> {
                 sandbox.deactivate()
                 return base.authRepository.signInWithGoogleIdToken(idToken)
+            }
+
+            override suspend fun signInWithGoogleWebProvider(activity: Activity): AppResult<AuthUser, AuthError> {
+                sandbox.deactivate()
+                return base.authRepository.signInWithGoogleWebProvider(activity)
             }
 
             override suspend fun sendPasswordReset(email: String): AppResult<Unit, AuthError> =

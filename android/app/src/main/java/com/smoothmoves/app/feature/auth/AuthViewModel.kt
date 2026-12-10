@@ -12,6 +12,7 @@ import com.smoothmoves.app.core.AppResult
 import com.smoothmoves.app.core.Codes
 import com.smoothmoves.app.data.session.AuthError
 import com.smoothmoves.app.data.session.AuthRepository
+import com.smoothmoves.app.data.session.AuthUser
 import com.smoothmoves.app.data.session.FunctionError
 import com.smoothmoves.app.data.session.FunctionsClient
 import com.smoothmoves.app.data.session.NetworkMonitor
@@ -574,6 +575,52 @@ class AuthViewModel(
         }
     }
 
+    fun launchGoogleSignIn(
+        launcher: suspend (AuthRepository) -> AppResult<AuthUser, AuthError>,
+    ) {
+        val current = draft.value
+        if (current.isSubmitting) return
+
+        val rawMoveCode = current.optionalMoveCode.trim()
+        val normalisedMoveCode = if (rawMoveCode.isEmpty()) {
+            null
+        } else {
+            Codes.normalise(rawMoveCode, Codes.JOIN_CODE_LENGTH)
+        }
+        if (current.mode == AuthMode.CREATE_ACCOUNT && rawMoveCode.isNotEmpty() && normalisedMoveCode == null) {
+            draft.update { it.copy(optionalMoveCodeErrorRes = R.string.error_join_code_format) }
+            return
+        }
+
+        val hasSignupJoinCode = normalisedMoveCode != null
+        if (hasSignupJoinCode) {
+            onSetSignupJoinHold?.invoke(true)
+        }
+
+        draft.update { it.copy(isSubmitting = true, bannerMessageRes = null, isBannerNeutralInfo = false) }
+        viewModelScope.launch {
+            when (val res = launcher(authRepository)) {
+                is AppResult.Success -> handleGoogleAuthSuccess(res.value, normalisedMoveCode)
+                is AppResult.Failure -> {
+                    if (hasSignupJoinCode) {
+                        onSetSignupJoinHold?.invoke(false)
+                    }
+                    draft.update {
+                        it.copy(
+                            isSubmitting = false,
+                            bannerMessageRes = if (res.error != AuthError.GOOGLE_CANCELLED) {
+                                mapAuthErrorToRes(res.error)
+                            } else {
+                                null
+                            },
+                            isBannerNeutralInfo = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun submitGoogleIdToken(tokenResult: AppResult<String, AuthError>) {
         if (draft.value.isSubmitting) return
         when (tokenResult) {
@@ -588,20 +635,31 @@ class AuthViewModel(
                 }
             }
             is AppResult.Success -> {
-                draft.update { it.copy(isSubmitting = true, bannerMessageRes = null) }
-                viewModelScope.launch {
-                    when (val res = authRepository.signInWithGoogleIdToken(tokenResult.value)) {
-                        is AppResult.Success -> draft.update { it.copy(isSubmitting = false) }
-                        is AppResult.Failure -> draft.update {
-                            it.copy(
-                                isSubmitting = false,
-                                bannerMessageRes = mapAuthErrorToRes(res.error),
-                                isBannerNeutralInfo = false,
-                            )
-                        }
-                    }
-                }
+                launchGoogleSignIn { repo -> repo.signInWithGoogleIdToken(tokenResult.value) }
             }
+        }
+    }
+
+    private suspend fun handleGoogleAuthSuccess(
+        user: AuthUser,
+        normalisedMoveCode: String?,
+    ) {
+        val current = draft.value
+        val resolvedName = current.displayName.trim().ifEmpty { user.displayName?.trim().orEmpty() }
+        val resolvedInitials = Codes.normaliseInitials(
+            current.initials.ifBlank { Codes.deriveInitials(resolvedName) },
+        )
+        if (current.mode == AuthMode.CREATE_ACCOUNT && resolvedName.isNotEmpty()) {
+            functionsClient.updateDisplayName(resolvedName, resolvedInitials)
+        }
+        if (normalisedMoveCode != null) {
+            inspectAndJoinPostSignupCode(
+                normalisedMoveCode = normalisedMoveCode,
+                signupName = resolvedName,
+                cleanInitials = resolvedInitials,
+            )
+        } else {
+            draft.update { it.copy(isSubmitting = false, bannerMessageRes = null) }
         }
     }
 

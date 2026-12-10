@@ -17,6 +17,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.core.AppResult
 import com.smoothmoves.app.core.QrPayload
 import com.smoothmoves.app.data.session.AppSession
+import com.smoothmoves.app.data.session.AuthState
+import com.smoothmoves.app.data.session.AuthUser
 import com.smoothmoves.app.data.session.InspectedJoinCode
 import com.smoothmoves.app.data.session.SessionCoordinator
 import com.smoothmoves.app.data.session.SyncStatusMonitor
@@ -537,5 +539,55 @@ class SecondReviewContractV32Test {
         assertEquals(1_000_000L, budgetRepo.categoriesFlow.value.sumOf { it.plannedMinor })
         val transportationCat = budgetRepo.categoriesFlow.value.first { it.id == "cat-transportation" }
         assertTrue(transportationCat.plannedMinor in 650_000L..850_000L)
+    }
+
+    @Test
+    fun googleSignIn_fallbackAndSignupMoveCodeSucceedWithoutFalseNotConfiguredBanner() = runTest(testDispatcher) {
+        val authRepo = FakeAuthRepository()
+        val functions = FakeFunctionsClient().apply {
+            inspectJoinCodeResult = AppResult.Success(
+                InspectedJoinCode(
+                    moveId = "move-google",
+                    moveName = "Google OAuth Move",
+                    codeType = JoinCodeType.MEMBER_ROSTER,
+                    alreadyJoinedRole = null,
+                    unclaimedRoster = emptyList(),
+                    takenMemberInitials = listOf("JK"),
+                ),
+            )
+            joinMoveResult = AppResult.Success("move-google")
+        }
+        var holdActive = false
+        var selectedMove: String? = null
+        val authVm = AuthViewModel(
+            authRepository = authRepo,
+            functionsClient = functions,
+            networkMonitor = FakeNetworkMonitor(true),
+            onSelectMove = { selectedMove = it },
+            onSetSignupJoinHold = { holdActive = it },
+        )
+
+        authVm.setMode(AuthMode.CREATE_ACCOUNT)
+        authVm.onOptionalMoveCodeChange("M8N3R-P5Y2C")
+        authVm.launchGoogleSignIn {
+            val googleUser = AuthUser(
+                uid = "uid-google",
+                email = "taylor@gmail.com",
+                displayName = "Taylor Reed",
+                usesPasswordProvider = false,
+            )
+            authRepo.authState.value = AuthState.SignedIn(googleUser)
+            AppResult.Success(googleUser)
+        }
+
+        assertNull(authVm.uiState.value.bannerMessageRes)
+        assertTrue(holdActive)
+        assertEquals("Taylor Reed", functions.lastUpdatedName)
+        assertEquals("TR", functions.lastUpdatedInitials)
+        assertNotNull(authVm.uiState.value.pendingMemberClaim)
+
+        authVm.confirmSignupJoinAsNewMember()
+        assertFalse(holdActive)
+        assertEquals("move-google", selectedMove)
     }
 }

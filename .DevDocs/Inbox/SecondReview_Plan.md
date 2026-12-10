@@ -126,6 +126,6 @@ flowchart LR
 - **Backend Functions Build & Lint**: `0` errors.
 - **Backend Functions Unit & Emulator Tests**: **20 / 20 passed** (`0` failures).
 - **Firestore Security Rules Emulator Tests**: **45 / 45 passed** (`0` failures).
-- **Android Unit, Robolectric Compose & Guardrail Audit Tests**: **77 / 77 passed** (`0` failures).
+- **Android Unit, Robolectric Compose & Guardrail Audit Tests**: **78 / 78 passed** (`0` failures), including Google OAuth fallback + Sign-Up Move Code coverage.
 - **Android Lint & Release/Debug APK Builds**: `0` Lint errors; `:app:assembleDebug` and R8-minified `:app:assembleRelease` succeeded.
 - **Live Backend & Device Deployment**: Deployed updated Cloud Functions, Firestore Security Rules, and Indexes to `smoothmoves-native`, and installed [app-release.apk](file:///d:/Smooth%20Moves%20(Android%20Native)/android/app/build/outputs/apk/release/app-release.apk) (`com.smoothmoves.app`) onto both `ZT422BRM9N` and `emulator-5554`.

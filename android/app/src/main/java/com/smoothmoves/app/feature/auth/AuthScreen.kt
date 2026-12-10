@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +46,6 @@ import com.smoothmoves.app.ui.theme.SmoothMovesIcons
 import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
 import com.smoothmoves.app.ui.theme.SmoothMovesTargets
 import com.smoothmoves.app.ui.theme.SmoothMovesThemeTokens
-import kotlinx.coroutines.launch
 
 @Composable
 fun AuthRoute(
@@ -57,7 +55,6 @@ fun AuthRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val privacyUrl = stringResource(R.string.privacy_policy_url)
     val webClientId = stringResource(R.string.default_web_client_id)
 
@@ -72,9 +69,12 @@ fun AuthRoute(
         onTogglePasswordVisibility = viewModel::togglePasswordVisibility,
         onSubmit = viewModel::submitEmailForm,
         onGoogleSignIn = {
-            coroutineScope.launch {
-                val tokenResult = GoogleSignInHelper.requestGoogleIdToken(context, webClientId)
-                viewModel.submitGoogleIdToken(tokenResult)
+            viewModel.launchGoogleSignIn { repo ->
+                GoogleSignInHelper.signInWithGoogle(
+                    activityContext = context,
+                    serverClientId = webClientId,
+                    authRepository = repo,
+                )
             }
         },
         onOpenForgotPassword = viewModel::openForgotPasswordDialog,

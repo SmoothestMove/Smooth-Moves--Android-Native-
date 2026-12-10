@@ -1,12 +1,13 @@
 package com.smoothmoves.app.data.session
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
@@ -21,6 +22,7 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.smoothmoves.app.BuildConfig
 import com.smoothmoves.app.core.AppResult
@@ -72,6 +74,9 @@ interface AuthRepository {
     ): AppResult<AuthUser, AuthError>
 
     suspend fun signInWithGoogleIdToken(idToken: String): AppResult<AuthUser, AuthError>
+
+    suspend fun signInWithGoogleWebProvider(activity: Activity): AppResult<AuthUser, AuthError> =
+        AppResult.Failure(AuthError.GOOGLE_NOT_CONFIGURED)
 
     suspend fun sendPasswordReset(email: String): AppResult<Unit, AuthError>
 
@@ -179,6 +184,32 @@ class FirebaseAuthRepository(
         }
     }
 
+    override suspend fun signInWithGoogleWebProvider(activity: Activity): AppResult<AuthUser, AuthError> {
+        if (!networkMonitor.isOnline.value) return AppResult.Failure(AuthError.OFFLINE)
+        val auth = authOrNull() ?: return AppResult.Failure(AuthError.NOT_CONFIGURED)
+        if (useEmulators) return AppResult.Failure(AuthError.GOOGLE_NOT_CONFIGURED)
+        return try {
+            val pending = auth.pendingAuthResult
+            val result = if (pending != null) {
+                pending.await()
+            } else {
+                val provider = OAuthProvider.newBuilder(GoogleAuthProvider.PROVIDER_ID)
+                    .addCustomParameter("prompt", "select_account")
+                    .build()
+                auth.startActivityForSignInWithProvider(activity, provider).await()
+            }
+            val user = result.user?.toAuthUser() ?: return AppResult.Failure(AuthError.UNKNOWN)
+            AppResult.Success(user)
+        } catch (t: Throwable) {
+            val msg = t.message?.lowercase().orEmpty()
+            if (msg.contains("cancel")) {
+                AppResult.Failure(AuthError.GOOGLE_CANCELLED)
+            } else {
+                AppResult.Failure(mapAuthThrowable(t))
+            }
+        }
+    }
+
     override suspend fun sendPasswordReset(email: String): AppResult<Unit, AuthError> {
         if (!networkMonitor.isOnline.value) return AppResult.Failure(AuthError.OFFLINE)
         val auth = authOrNull() ?: return AppResult.Failure(AuthError.NOT_CONFIGURED)
@@ -262,6 +293,29 @@ class FirebaseAuthRepository(
 }
 
 object GoogleSignInHelper {
+    suspend fun signInWithGoogle(
+        activityContext: Context,
+        serverClientId: String,
+        authRepository: AuthRepository,
+    ): AppResult<AuthUser, AuthError> {
+        if (serverClientId.isBlank()) {
+            return AppResult.Failure(AuthError.GOOGLE_NOT_CONFIGURED)
+        }
+        val activity = activityContext.findActivity() ?: return AppResult.Failure(AuthError.UNKNOWN)
+        return when (val tokenRes = requestGoogleIdToken(activity, serverClientId)) {
+            is AppResult.Success -> authRepository.signInWithGoogleIdToken(tokenRes.value)
+            is AppResult.Failure -> {
+                if (tokenRes.error == AuthError.GOOGLE_CANCELLED) {
+                    AppResult.Failure(AuthError.GOOGLE_CANCELLED)
+                } else {
+                    // Fallback to Firebase Auth browser/Custom-Tab OAuth when CredentialManager
+                    // has no OS Google account (e.g. emulator) or GMS GoogleIdService Binder times out.
+                    authRepository.signInWithGoogleWebProvider(activity)
+                }
+            }
+        }
+    }
+
     suspend fun requestGoogleIdToken(
         activityContext: Context,
         serverClientId: String,
@@ -269,22 +323,24 @@ object GoogleSignInHelper {
         if (serverClientId.isBlank()) {
             return AppResult.Failure(AuthError.GOOGLE_NOT_CONFIGURED)
         }
+        val hostContext = activityContext.findActivity() ?: activityContext
         return try {
-            val credentialManager = CredentialManager.create(activityContext)
-            val googleIdOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId(serverClientId)
+            val credentialManager = CredentialManager.create(hostContext)
+            val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId)
                 .build()
             val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleIdOption)
+                .addCredentialOption(signInWithGoogleOption)
                 .build()
             val result = credentialManager.getCredential(
                 request = request,
-                context = activityContext,
+                context = hostContext,
             )
             val credential = result.credential
             if (credential is CustomCredential &&
-                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                (
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL ||
+                        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL
+                    )
             ) {
                 val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
                 AppResult.Success(googleToken.idToken)
@@ -293,10 +349,14 @@ object GoogleSignInHelper {
             }
         } catch (_: GetCredentialCancellationException) {
             AppResult.Failure(AuthError.GOOGLE_CANCELLED)
-        } catch (_: NoCredentialException) {
-            AppResult.Failure(AuthError.GOOGLE_NOT_CONFIGURED)
         } catch (_: Throwable) {
-            AppResult.Failure(AuthError.GOOGLE_NOT_CONFIGURED)
+            AppResult.Failure(AuthError.UNKNOWN)
         }
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext?.findActivity()
+        else -> null
     }
 }
