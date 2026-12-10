@@ -75,6 +75,7 @@ import com.smoothmoves.app.ui.theme.SmoothMovesThemeTokens
 fun ScanRoute(
     viewModel: ScanViewModel,
     modifier: Modifier = Modifier,
+    onOpenBoxSetup: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -139,6 +140,11 @@ fun ScanRoute(
         onUnnamedNameChange = viewModel::onUnnamedBoxNameChange,
         onDismissUnnamedPrompt = viewModel::dismissUnnamedBoxPrompt,
         onConfirmUnnamedAdvance = viewModel::confirmUnnamedBoxAdvance,
+        onOpenFullBoxSetup = {
+            val targetId = state.unnamedBoxPromptTarget?.id
+            viewModel.dismissUnnamedBoxPrompt()
+            if (targetId != null) onOpenBoxSetup(targetId)
+        },
         onUndoLastAdvance = viewModel::undoLastScanAdvance,
         onUndoDismissed = viewModel::clearPendingUndo,
         modifier = modifier,
@@ -170,6 +176,7 @@ fun ScanScreen(
     onUndoLastAdvance: () -> Unit,
     onUndoDismissed: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFullBoxSetup: (() -> Unit)? = null,
     cameraPreviewSlot: @Composable () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -249,6 +256,7 @@ fun ScanScreen(
             onNameInputChange = onUnnamedNameChange,
             onDismiss = onDismissUnnamedPrompt,
             onConfirm = onConfirmUnnamedAdvance,
+            onOpenFullSetup = onOpenFullBoxSetup,
         )
     }
 }

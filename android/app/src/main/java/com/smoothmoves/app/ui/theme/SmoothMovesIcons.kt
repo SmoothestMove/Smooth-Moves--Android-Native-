@@ -43,6 +43,8 @@ object SmoothMovesIcons {
     @DrawableRes val GoogleLogo: Int = R.drawable.ic_google_logo
     @DrawableRes val Visibility: Int = R.drawable.ic_visibility
     @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off
+    @DrawableRes val Camera: Int = R.drawable.ic_camera
+    @DrawableRes val Unloaded: Int = R.drawable.ic_unloaded
 
     @DrawableRes val SpaceKitchen: Int = R.drawable.ic_space_kitchen
     @DrawableRes val SpaceLivingRoom: Int = R.drawable.ic_space_living_room
@@ -118,6 +120,8 @@ object SmoothMovesIcons {
         GoogleLogo,
         Visibility,
         VisibilityOff,
+        Camera,
+        Unloaded,
         SpaceKitchen,
         SpaceLivingRoom,
         SpaceBedroom,

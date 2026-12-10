@@ -46,4 +46,13 @@ object SmoothMovesTargets {
 
     /** Milestone progress bar track height. */
     val progressBarHeight = 10.dp
+
+    /** Exterior box icon/logo thumbnail size in lists and details. */
+    val boxIconSize = 56.dp
+
+    /** Box Detail header exterior icon size. */
+    val boxDetailIconSize = 80.dp
+
+    /** Contents photo preview card height on Box Detail. */
+    val contentsPhotoHeight = 180.dp
 }

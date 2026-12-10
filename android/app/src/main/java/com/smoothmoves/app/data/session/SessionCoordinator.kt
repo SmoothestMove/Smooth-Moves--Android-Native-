@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,15 +55,27 @@ class SessionCoordinator(
     appScope: CoroutineScope,
 ) {
 
-    val session: StateFlow<AppSession> = authRepository.authState
-        .flatMapLatest { authState ->
-            when (authState) {
-                AuthState.Initializing -> flowOf(AppSession.Restoring)
-                AuthState.SignedOut -> {
+    private val signupJoinHoldActive = MutableStateFlow(false)
+
+    val session: StateFlow<AppSession> = combine(
+        authRepository.authState,
+        signupJoinHoldActive,
+    ) { authState, holdForSignupJoin ->
+        authState to holdForSignupJoin
+    }
+        .flatMapLatest { (authState, holdForSignupJoin) ->
+            when {
+                holdForSignupJoin -> {
                     syncStatusMonitor.setActiveMoveContext(null, null)
                     flowOf(AppSession.SignedOut)
                 }
-                is AuthState.SignedIn -> buildSignedInSessionFlow(authState.user)
+                authState is AuthState.Initializing -> flowOf(AppSession.Restoring)
+                authState is AuthState.SignedOut -> {
+                    syncStatusMonitor.setActiveMoveContext(null, null)
+                    flowOf(AppSession.SignedOut)
+                }
+                authState is AuthState.SignedIn -> buildSignedInSessionFlow(authState.user)
+                else -> flowOf(AppSession.SignedOut)
             }
         }
         .stateIn(
@@ -70,6 +83,10 @@ class SessionCoordinator(
             started = SharingStarted.Eagerly,
             initialValue = AppSession.Restoring,
         )
+
+    fun setSignupJoinHold(active: Boolean) {
+        signupJoinHoldActive.value = active
+    }
 
     private fun buildSignedInSessionFlow(user: AuthUser): Flow<AppSession> {
         val activeMoveIdFlow = sessionStore.observeActiveMoveId(user.uid)
@@ -136,9 +153,14 @@ class SessionCoordinator(
     }
 
     suspend fun selectMove(moveId: String) {
-        val currentUser = currentSignedInUser() ?: return
+        val currentUser = currentSignedInUser()
+        if (currentUser == null) {
+            signupJoinHoldActive.value = false
+            return
+        }
         syncStatusMonitor.clearAccessLost(moveId)
         sessionStore.setActiveMoveId(currentUser.uid, moveId)
+        signupJoinHoldActive.value = false
     }
 
     suspend fun openMoveSwitcher() {
@@ -164,6 +186,7 @@ class SessionCoordinator(
     }
 
     suspend fun signOutAndClearCache() = withContext(NonCancellable) {
+        signupJoinHoldActive.value = false
         cacheCleaner.stopAllListeners()
         syncStatusMonitor.resetAll()
         authRepository.signOut()

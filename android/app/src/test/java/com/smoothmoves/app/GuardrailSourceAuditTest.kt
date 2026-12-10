@@ -49,9 +49,9 @@ class GuardrailSourceAuditTest {
         assertTrue("Expected strings.xml at ${stringsFile.path}", stringsFile.exists())
         val stringsContent = stringsFile.readText().lowercase()
 
+        // Note: box exterior icon & contents images were promoted to v3.2 scope; remaining deferred items stay forbidden.
         val forbiddenPhrases = listOf(
             "coming soon",
-            "box photo",
             "truck map",
             "truck load",
             "receipt photo",
@@ -147,6 +147,7 @@ class GuardrailSourceAuditTest {
         val moneyFiles = listOf(
             File(mainJavaDir, "com/smoothmoves/app/core/Money.kt"),
             File(mainJavaDir, "com/smoothmoves/app/domain/rules/BudgetState.kt"),
+            File(mainJavaDir, "com/smoothmoves/app/domain/rules/BudgetPresetCalculator.kt"),
             File(mainJavaDir, "com/smoothmoves/app/domain/model/Category.kt"),
             File(mainJavaDir, "com/smoothmoves/app/domain/model/Expense.kt"),
         )

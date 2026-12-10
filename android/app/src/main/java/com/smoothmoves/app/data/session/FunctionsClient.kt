@@ -39,6 +39,7 @@ data class InspectedJoinCode(
     val codeType: JoinCodeType,
     val alreadyJoinedRole: MoveRole?,
     val unclaimedRoster: List<UnclaimedRosterOption>,
+    val takenMemberInitials: List<String> = emptyList(),
 )
 
 enum class RosterManageAction {
@@ -85,6 +86,9 @@ interface FunctionsClient {
     suspend fun joinMove(
         normalisedCode: String,
         rosterId: String? = null,
+        joinAsNewMember: Boolean = false,
+        memberName: String? = null,
+        memberInitials: String? = null,
     ): AppResult<String, FunctionError>
 
     suspend fun rotateJoinCode(
@@ -209,22 +213,32 @@ class FirebaseFunctionsClient(
                     color = if (rColor.isStorable) rColor else ColorKey.BLUE,
                 )
             }
+            val rawTaken = data["takenMemberInitials"] as? List<*> ?: emptyList<Any?>()
+            val takenInitials = rawTaken.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty) }
             InspectedJoinCode(
                 moveId = moveId,
                 moveName = moveName,
                 codeType = codeType,
                 alreadyJoinedRole = alreadyRole,
                 unclaimedRoster = slots,
+                takenMemberInitials = takenInitials,
             )
         }
 
     override suspend fun joinMove(
         normalisedCode: String,
         rosterId: String?,
+        joinAsNewMember: Boolean,
+        memberName: String?,
+        memberInitials: String?,
     ): AppResult<String, FunctionError> {
         val params = HashMap<String, Any?>().apply {
             put("code", normalisedCode)
-            if (!rosterId.isNullOrBlank()) {
+            if (joinAsNewMember) {
+                put("joinAsNewMember", true)
+                if (!memberName.isNullOrBlank()) put("memberName", memberName.trim())
+                if (!memberInitials.isNullOrBlank()) put("memberInitials", memberInitials.trim())
+            } else if (!rosterId.isNullOrBlank()) {
                 put("rosterId", rosterId)
             }
         }

@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model (Smooth Moves Contract v3.1)
+// Assumed Data Model (Smooth Moves Contract v3.2)
 // ===============================================================
 //
 // Collection: users/{uid}
@@ -69,8 +69,16 @@ rules_version = '2';
 //           PREPARED box to PACKED).
 //   Fields: shortCode (4..8 chars ^[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$, immutable),
 //           name (0..80; empty only when PREPARED), items (list<string 1..120>, <= 100),
-//           notes (string 0..500), status (PREPARED|PACKED|LOADED|DELIVERED|UNPACKED),
-//           personId? (string), destinationSpaceId? (string), printedAt? (timestamp), provenance.
+//           notes (string 0..500), status (PREPARED|PACKED|LOADED|UNLOADED|DELIVERED|UNPACKED),
+//           personId? (string), destinationSpaceId? (string), stagingLocation? (string 0..80),
+//           destinationLocation? (string 0..80), boxIconBase64? (string 1..40000),
+//           hasContentsPhoto? (bool), printedAt? (timestamp), provenance.
+//
+// Collection: moves/{moveId}/boxes/{boxId}/photos/{photoId}
+//   Document ID: 'contents' (under lowercase UUID v4 boxId)
+//   Access: participants read; full members (OWNER|MEMBER) create, update, delete
+//           (HELPER denied writes).
+//   Fields: imageBase64 (string 1..350000), provenance.
 //
 // Collection: moves/{moveId}/activity/{entryId}
 //   Document ID: lowercase UUID v4
@@ -288,7 +296,7 @@ service cloud.firestore {
     }
 
     function isValidBoxStatus(s) {
-      return s is string && s in ['PREPARED', 'PACKED', 'LOADED', 'DELIVERED', 'UNPACKED'];
+      return s is string && s in ['PREPARED', 'PACKED', 'LOADED', 'UNLOADED', 'DELIVERED', 'UNPACKED'];
     }
 
     function isValidActivitySource(s) {
@@ -516,7 +524,24 @@ service cloud.firestore {
       return isExactSchema(
                data,
                ['shortCode', 'name', 'items', 'notes', 'status', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
-               ['shortCode', 'name', 'items', 'notes', 'status', 'personId', 'destinationSpaceId', 'printedAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+               [
+                 'shortCode',
+                 'name',
+                 'items',
+                 'notes',
+                 'status',
+                 'personId',
+                 'destinationSpaceId',
+                 'stagingLocation',
+                 'destinationLocation',
+                 'boxIconBase64',
+                 'hasContentsPhoto',
+                 'printedAt',
+                 'createdAt',
+                 'createdBy',
+                 'updatedAt',
+                 'updatedBy'
+               ]
              ) &&
              isValidShortCode(data.shortCode) &&
              isValidBoxStatus(data.status) &&
@@ -525,7 +550,20 @@ service cloud.firestore {
              validString(data.notes, 0, 500) &&
              validOptionalString(data, 'personId', 1, 64) &&
              validOptionalString(data, 'destinationSpaceId', 1, 64) &&
+             validOptionalString(data, 'stagingLocation', 0, 80) &&
+             validOptionalString(data, 'destinationLocation', 0, 80) &&
+             validOptionalString(data, 'boxIconBase64', 1, 40000) &&
+             (data.get('hasContentsPhoto', null) == null || data.hasContentsPhoto is bool) &&
              validOptionalTimestamp(data, 'printedAt');
+    }
+
+    function isValidBoxPhoto(data) {
+      return isExactSchema(
+               data,
+               ['imageBase64', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'],
+               ['imageBase64', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']
+             ) &&
+             validString(data.imageBase64, 1, 350000);
     }
 
     function isValidHelperBoxUpdate() {
@@ -738,6 +776,23 @@ service cloud.firestore {
                          request.resource.data.shortCode == resource.data.shortCode &&
                          (isFullMember(moveId) || (isHelper(moveId) && isValidHelperBoxUpdate()));
         allow delete: if isFullMember(moveId);
+
+        match /photos/{photoId} {
+          allow read: if isParticipant(moveId);
+          allow create: if isFullMember(moveId) &&
+                           isUuidV4(boxId) &&
+                           photoId == 'contents' &&
+                           isValidBoxPhoto(request.resource.data) &&
+                           validProvenanceOnCreate(request.resource.data);
+          allow update: if isFullMember(moveId) &&
+                           isUuidV4(boxId) &&
+                           photoId == 'contents' &&
+                           isValidBoxPhoto(request.resource.data) &&
+                           validProvenanceOnUpdate(request.resource.data);
+          allow delete: if isFullMember(moveId) &&
+                           isUuidV4(boxId) &&
+                           photoId == 'contents';
+        }
       }
 
       match /activity/{entryId} {

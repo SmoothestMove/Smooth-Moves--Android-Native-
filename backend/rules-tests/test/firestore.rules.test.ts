@@ -857,9 +857,9 @@ describe("Smooth Moves Firestore Security Rules", () => {
       );
     });
 
-    it("R-BOX-03: status outside the five values (UNLOADED, Packed, UNKNOWN) -> denied", async () => {
+    it("R-BOX-03: status outside the six values (IN_TRANSIT, Packed, UNKNOWN) -> denied", async () => {
       const memberDb = dbFor(MEMBER_UID);
-      for (const badStatus of ["UNLOADED", "Packed", "UNKNOWN", ""]) {
+      for (const badStatus of ["IN_TRANSIT", "Packed", "UNKNOWN", ""]) {
         await assertFails(
           setDoc(doc(memberDb, "moves", MOVE_A, "boxes", newUuid()), {
             ...validBoxPayload(MEMBER_UID),
@@ -867,6 +867,63 @@ describe("Smooth Moves Firestore Security Rules", () => {
           }),
         );
       }
+      // UNLOADED is valid in Contract v3.2
+      await assertSucceeds(
+        setDoc(doc(memberDb, "moves", MOVE_A, "boxes", newUuid()), {
+          ...validBoxPayload(MEMBER_UID),
+          status: "UNLOADED",
+        }),
+      );
+    });
+
+    it("R-BOX-05: Contract v3.2 box photos, stagingLocation, and destinationLocation rules enforced", async () => {
+      const memberDb = dbFor(MEMBER_UID);
+      const helperDb = dbFor(HELPER_UID);
+      const outsiderDb = dbFor(OUTSIDER_UID);
+      const boxId = newUuid();
+
+      await assertSucceeds(
+        setDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId), {
+          ...validBoxPayload(MEMBER_UID),
+          status: "UNLOADED",
+          stagingLocation: "Garage near side door",
+          destinationLocation: "Upstairs hallway",
+          boxIconBase64: "abc123base64icon==",
+          hasContentsPhoto: true,
+        }),
+      );
+
+      // Oversized stagingLocation (> 80 chars) denied
+      await assertFails(
+        updateDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId), {
+          stagingLocation: "x".repeat(81),
+          updatedAt: serverTimestamp(),
+          updatedBy: MEMBER_UID,
+        }),
+      );
+
+      // Contents photo subcollection: Member can create/update/delete 'contents'; Helper can read but not write; Outsider denied
+      await assertSucceeds(
+        setDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId, "photos", "contents"), {
+          imageBase64: "contentsPhotoBase64Payload==",
+          ...clientProvenance(MEMBER_UID),
+        }),
+      );
+      await assertSucceeds(getDoc(doc(helperDb, "moves", MOVE_A, "boxes", boxId, "photos", "contents")));
+      await assertFails(getDoc(doc(outsiderDb, "moves", MOVE_A, "boxes", boxId, "photos", "contents")));
+      await assertFails(
+        setDoc(doc(helperDb, "moves", MOVE_A, "boxes", boxId, "photos", "contents"), {
+          imageBase64: "tampered==",
+          ...clientProvenance(HELPER_UID),
+        }),
+      );
+      await assertFails(
+        setDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId, "photos", "arbitrary_slot"), {
+          imageBase64: "wrongId==",
+          ...clientProvenance(MEMBER_UID),
+        }),
+      );
+      await assertSucceeds(deleteDoc(doc(memberDb, "moves", MOVE_A, "boxes", boxId, "photos", "contents")));
     });
 
     it("R-BOX-04: items with 101 entries, or an entry longer than 120 -> denied", async () => {

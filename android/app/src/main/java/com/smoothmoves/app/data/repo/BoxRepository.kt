@@ -5,6 +5,7 @@ import com.smoothmoves.app.domain.model.ActivitySource
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.rules.BoxStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 data class BoxFieldUpdates(
     val name: String? = null,
@@ -14,6 +15,11 @@ data class BoxFieldUpdates(
     val updatePersonId: Boolean = false,
     val destinationSpaceId: String? = null,
     val updateDestinationSpaceId: Boolean = false,
+    val stagingLocation: String? = null,
+    val destinationLocation: String? = null,
+    val boxIconBase64: String? = null,
+    val updateBoxIcon: Boolean = false,
+    val hasContentsPhoto: Boolean? = null,
     val shortCodeReplacement: String? = null,
 )
 
@@ -31,6 +37,21 @@ interface BoxRepository {
     fun observeRecentActivity(moveId: String, limit: Int = 50): Flow<List<ActivityEntry>>
 
     fun observeBoxActivity(moveId: String, boxId: String): Flow<List<ActivityEntry>>
+
+    fun observeBoxContentsPhoto(moveId: String, boxId: String): Flow<String?> = flowOf(null)
+
+    fun saveBoxContentsPhoto(
+        moveId: String,
+        boxId: String,
+        imageBase64: String,
+        actorUid: String,
+    ) = Unit
+
+    fun deleteBoxContentsPhoto(
+        moveId: String,
+        boxId: String,
+        actorUid: String,
+    ) = Unit
 
     fun createBox(
         moveId: String,

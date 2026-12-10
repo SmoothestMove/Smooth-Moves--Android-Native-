@@ -8,8 +8,9 @@ enum class BoxStatus(val stepIndex: Int?) {
     PREPARED(0),
     PACKED(1),
     LOADED(2),
-    DELIVERED(3),
-    UNPACKED(4),
+    UNLOADED(3),
+    DELIVERED(4),
+    UNPACKED(5),
     UNKNOWN(null),
     ;
 
@@ -32,6 +33,7 @@ enum class BoxStatus(val stepIndex: Int?) {
             PREPARED,
             PACKED,
             LOADED,
+            UNLOADED,
             DELIVERED,
             UNPACKED,
         )
@@ -57,7 +59,8 @@ object StatusRules {
     fun nextStep(current: BoxStatus): BoxStatus? = when (current) {
         BoxStatus.PREPARED -> BoxStatus.PACKED
         BoxStatus.PACKED -> BoxStatus.LOADED
-        BoxStatus.LOADED -> BoxStatus.DELIVERED
+        BoxStatus.LOADED -> BoxStatus.UNLOADED
+        BoxStatus.UNLOADED -> BoxStatus.DELIVERED
         BoxStatus.DELIVERED -> BoxStatus.UNPACKED
         BoxStatus.UNPACKED, BoxStatus.UNKNOWN -> null
     }

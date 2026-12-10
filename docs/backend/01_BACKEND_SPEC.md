@@ -66,14 +66,14 @@ All require an authenticated caller. Validate every input (type, length, pattern
 4. In **one batch**: `moves/{moveId}`, `members/{uid}` (`OWNER`, `displayName`, `initials`, `linkedPersonId`), `people/{ownerPersonId}` (`roleKind: 'MEMBER'`), each roster entry's `roster/{rosterId}` + `people/{personId}` (`roleKind: 'MEMBER'`), `users/{uid}/moveRefs/{moveId}`, both `joinCodes/{code}` docs (expire in 30 days), `private/join`, the 80 seed tasks (§8), the 6 default categories and the 6 starter spaces with unique `icon` keys (§8).
 5. Return `{ moveId, joinCode: helperCode, memberCode, helperCode }`.
 
-### 6.1b `inspectJoinCode({ code }) → { moveId, moveName, codeType, unclaimedRoster }`
-Validates and throttles `code` identically to `joinMove`. For `MEMBER_ROSTER` codes, returns the list of unclaimed `roster/{rosterId}` entries (`{ rosterId, name, initials, color }`) so the joining co-manager can choose which member of the roster they are.
+### 6.1b `inspectJoinCode({ code }) → { moveId, moveName, codeType, unclaimedRoster, takenMemberInitials }`
+Validates and throttles `code` identically to `joinMove`. For `MEMBER_ROSTER` codes, returns the list of unclaimed `roster/{rosterId}` entries (`{ rosterId, name, initials, color }`) and `takenMemberInitials` (uppercase initials already used by active full Members or unclaimed Roster slots) so the joining co-manager can confirm which Member they are or join as a new Member.
 
-### 6.2 `joinMove({ code, rosterId? }) → { moveId, role }`
+### 6.2 `joinMove({ code, rosterId?, joinAsNewMember?, memberName?, memberInitials? }) → { moveId, role }`
 1. Normalise `code` (§7). If malformed return `invalid-argument` without counting an attempt.
 2. Throttle: if `rateLimits/{uid}` shows ≥ 10 failed attempts within the last hour → `resource-exhausted`.
 3. Look up `joinCodes/{code}`. If missing, revoked, or expired: record a failed attempt and return **one generic** `not-found` ("That code is not valid or has expired").
-4. Transactionally: if the caller is already a participant, succeed (idempotent); if `memberCount ≥ 10` → `failed-precondition`; if `codeType == 'MEMBER_ROSTER'`, claim the specified unclaimed `roster/{rosterId}` slot, link its `people/{personId}`, and create `members/{uid}` + `moveRefs/{moveId}` with `role = 'MEMBER'`; if `codeType == 'HELPER'`, create/link a Helper `people/{personId}` (`roleKind: 'HELPER'`) and create `members/{uid}` + `moveRefs/{moveId}` with `role = 'HELPER'`.
+4. Transactionally: if the caller is already a participant, succeed (idempotent); if `memberCount ≥ 10` → `failed-precondition`; if `codeType == 'MEMBER_ROSTER'`, either claim the specified unclaimed `roster/{rosterId}` slot and link its `people/{personId}`, OR (when `joinAsNewMember == true`) create a new `MEMBER` `people/{personId}` with unique uppercase `memberInitials` and `memberName`, and create `members/{uid}` + `moveRefs/{moveId}` with `role = 'MEMBER'`; if `codeType == 'HELPER'`, create/link a Helper `people/{personId}` (`roleKind: 'HELPER'`) and create `members/{uid}` + `moveRefs/{moveId}` with `role = 'HELPER'`.
 
 ### 6.3 `rotateJoinCode({ moveId, codeType? }) → { joinCode, codeType }` (owner only)
 Mark the active code for `codeType` (`HELPER` default or `MEMBER_ROSTER`) revoked, create a new one, and update `private/join` while leaving the other code type untouched.

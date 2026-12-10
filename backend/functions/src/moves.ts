@@ -500,9 +500,10 @@ export const inspectJoinCode = onCall(CALLABLE_OPTIONS, async (request) => {
 
   const { moveId, codeType } = await resolveValidJoinCodeDoc(db, uid, payload.code);
   const moveRef = db.collection("moves").doc(moveId);
-  const [moveSnap, memberSnap, rosterSnap] = await Promise.all([
+  const [moveSnap, memberSnap, allMembersSnap, rosterSnap] = await Promise.all([
     moveRef.get(),
     moveRef.collection("members").doc(uid).get(),
+    codeType === "MEMBER_ROSTER" ? moveRef.collection("members").get() : Promise.resolve(null),
     codeType === "MEMBER_ROSTER" ? moveRef.collection("roster").get() : Promise.resolve(null),
   ]);
 
@@ -523,12 +524,30 @@ export const inspectJoinCode = onCall(CALLABLE_OPTIONS, async (request) => {
           }))
       : [];
 
+  const takenInitialsSet = new Set<string>();
+  if (codeType === "MEMBER_ROSTER") {
+    for (const mDoc of allMembersSnap?.docs ?? []) {
+      const mRole = String(mDoc.data().role ?? "");
+      if (mRole === "OWNER" || mRole === "MEMBER") {
+        const clean = normaliseInitials(mDoc.data().initials);
+        if (clean) takenInitialsSet.add(clean);
+      }
+    }
+    for (const rDoc of rosterSnap?.docs ?? []) {
+      if (rDoc.data().claimedByUid == null) {
+        const clean = normaliseInitials(rDoc.data().initials);
+        if (clean) takenInitialsSet.add(clean);
+      }
+    }
+  }
+
   return {
     moveId,
     moveName: String(moveSnap.data()?.name ?? ""),
     codeType,
     alreadyJoinedRole,
     unclaimedRoster,
+    takenMemberInitials: Array.from(takenInitialsSet).sort(),
   };
 });
 
@@ -541,8 +560,27 @@ export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
   const callerProfile = await resolveCallerProfile(db, uid, request.auth?.token?.name);
 
   let requestedRosterId: string | null = null;
-  if (codeType === "MEMBER_ROSTER" && payload.rosterId !== undefined && payload.rosterId !== null) {
-    requestedRosterId = assertUuidV4(payload.rosterId, "rosterId");
+  const joinAsNewMember = codeType === "MEMBER_ROSTER" && payload.joinAsNewMember === true;
+  let customMemberName: string | null = null;
+  let customMemberInitials: string | null = null;
+  if (codeType === "MEMBER_ROSTER") {
+    if (payload.rosterId !== undefined && payload.rosterId !== null && !joinAsNewMember) {
+      requestedRosterId = assertUuidV4(payload.rosterId, "rosterId");
+    } else if (joinAsNewMember) {
+      const rawName = typeof payload.memberName === "string" ? payload.memberName.trim() : callerProfile.displayName;
+      if (rawName.length < 1 || rawName.length > 60) {
+        throw new HttpsError("invalid-argument", "Member name must be 1 to 60 characters.");
+      }
+      customMemberName = rawName;
+      const rawInit = payload.memberInitials !== undefined && payload.memberInitials !== null
+        ? payload.memberInitials
+        : callerProfile.initials;
+      const cleanInit = normaliseInitials(rawInit);
+      if (!cleanInit) {
+        throw new HttpsError("invalid-argument", "Initials must be 1 to 3 uppercase letters (A-Z).");
+      }
+      customMemberInitials = cleanInit;
+    }
   }
 
   let assignedRole = "HELPER";
@@ -583,57 +621,118 @@ export const joinMove = onCall(CALLABLE_OPTIONS, async (request) => {
     const serverNow = FieldValue.serverTimestamp();
 
     if (codeType === "MEMBER_ROSTER") {
-      if (!requestedRosterId) {
-        throw new HttpsError(
-          "invalid-argument",
-          "Select which member of the roster you are before joining.",
-        );
-      }
-      const rosterRef = moveRef.collection("roster").doc(requestedRosterId);
-      const rosterSnap = await tx.get(rosterRef);
-      const rosterData = rosterSnap.data();
-      if (!rosterSnap.exists || !rosterData || rosterData.claimedByUid != null) {
-        throw new HttpsError(
-          "failed-precondition",
-          "That roster member has already been claimed or does not exist.",
-        );
-      }
-
-      const linkedPersonId = String(rosterData.personId ?? "");
-      const slotName = String(rosterData.name ?? callerProfile.displayName);
-      const slotInitials = normaliseInitials(rosterData.initials) ?? callerProfile.initials;
-
-      if (linkedPersonId) {
-        const personRef = moveRef.collection("people").doc(linkedPersonId);
-        const personSnap = await tx.get(personRef);
-        if (personSnap.exists) {
-          tx.update(personRef, {
-            linkedUid: uid,
-            updatedAt: serverNow,
-            updatedBy: uid,
-          });
+      if (joinAsNewMember) {
+        const [allMembersTx, allRosterTx, allPeopleTx] = await Promise.all([
+          tx.get(moveRef.collection("members")),
+          tx.get(moveRef.collection("roster")),
+          tx.get(moveRef.collection("people")),
+        ]);
+        const usedInitials = new Set<string>();
+        for (const mDoc of allMembersTx.docs) {
+          const r = String(mDoc.data().role ?? "");
+          if (r === "OWNER" || r === "MEMBER") {
+            const c = normaliseInitials(mDoc.data().initials);
+            if (c) usedInitials.add(c);
+          }
         }
+        for (const rDoc of allRosterTx.docs) {
+          if (rDoc.data().claimedByUid == null) {
+            const c = normaliseInitials(rDoc.data().initials);
+            if (c) usedInitials.add(c);
+          }
+        }
+        const resolvedName = customMemberName ?? callerProfile.displayName;
+        const resolvedInit = customMemberInitials ?? callerProfile.initials;
+        if (usedInitials.has(resolvedInit)) {
+          throw new HttpsError(
+            "already-exists",
+            `Initials '${resolvedInit}' are already used by another member on this move.`,
+          );
+        }
+        const usedColors = new Set<string>(
+          allPeopleTx.docs.map((p) => String(p.data().color ?? "")),
+        );
+        const chosenColor =
+          VALID_COLORS.find((c) => !usedColors.has(c)) ??
+          VALID_COLORS[allMembersTx.size % VALID_COLORS.length];
+        const newPersonId = crypto.randomUUID().toLowerCase();
+        tx.set(moveRef.collection("people").doc(newPersonId), {
+          name: resolvedName,
+          initials: resolvedInit,
+          color: chosenColor,
+          roleKind: "MEMBER",
+          linkedUid: uid,
+          archivedAt: null,
+          createdAt: serverNow,
+          createdBy: uid,
+          updatedAt: serverNow,
+          updatedBy: uid,
+        });
+        tx.set(memberRef, {
+          role: "MEMBER",
+          displayName: resolvedName,
+          initials: resolvedInit,
+          joinedAt: serverNow,
+          linkedPersonId: newPersonId,
+        });
+        tx.set(userMoveRef, {
+          role: "MEMBER",
+          joinedAt: serverNow,
+        });
+        assignedRole = "MEMBER";
+      } else {
+        if (!requestedRosterId) {
+          throw new HttpsError(
+            "invalid-argument",
+            "Select which member of the roster you are before joining.",
+          );
+        }
+        const rosterRef = moveRef.collection("roster").doc(requestedRosterId);
+        const rosterSnap = await tx.get(rosterRef);
+        const rosterData = rosterSnap.data();
+        if (!rosterSnap.exists || !rosterData || rosterData.claimedByUid != null) {
+          throw new HttpsError(
+            "failed-precondition",
+            "That roster member has already been claimed or does not exist.",
+          );
+        }
+
+        const linkedPersonId = String(rosterData.personId ?? "");
+        const slotName = String(rosterData.name ?? callerProfile.displayName);
+        const slotInitials = normaliseInitials(rosterData.initials) ?? callerProfile.initials;
+
+        if (linkedPersonId) {
+          const personRef = moveRef.collection("people").doc(linkedPersonId);
+          const personSnap = await tx.get(personRef);
+          if (personSnap.exists) {
+            tx.update(personRef, {
+              linkedUid: uid,
+              updatedAt: serverNow,
+              updatedBy: uid,
+            });
+          }
+        }
+
+        tx.update(rosterRef, {
+          claimedByUid: uid,
+          claimedAt: serverNow,
+          updatedAt: serverNow,
+          updatedBy: uid,
+        });
+
+        tx.set(memberRef, {
+          role: "MEMBER",
+          displayName: slotName,
+          initials: slotInitials,
+          joinedAt: serverNow,
+          linkedPersonId: linkedPersonId || null,
+        });
+        tx.set(userMoveRef, {
+          role: "MEMBER",
+          joinedAt: serverNow,
+        });
+        assignedRole = "MEMBER";
       }
-
-      tx.update(rosterRef, {
-        claimedByUid: uid,
-        claimedAt: serverNow,
-        updatedAt: serverNow,
-        updatedBy: uid,
-      });
-
-      tx.set(memberRef, {
-        role: "MEMBER",
-        displayName: slotName,
-        initials: slotInitials,
-        joinedAt: serverNow,
-        linkedPersonId: linkedPersonId || null,
-      });
-      tx.set(userMoveRef, {
-        role: "MEMBER",
-        joinedAt: serverNow,
-      });
-      assignedRole = "MEMBER";
     } else {
       const helperPersonId = crypto.randomUUID().toLowerCase();
       tx.set(moveRef.collection("people").doc(helperPersonId), {

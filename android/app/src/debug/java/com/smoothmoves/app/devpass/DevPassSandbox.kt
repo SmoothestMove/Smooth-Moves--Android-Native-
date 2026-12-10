@@ -48,6 +48,7 @@ import com.smoothmoves.app.domain.model.Task
 import com.smoothmoves.app.domain.model.TaskPriority
 import com.smoothmoves.app.domain.model.TaskStatus
 import com.smoothmoves.app.domain.rules.BoxStatus
+import com.smoothmoves.app.domain.rules.CalculatedCategoryAllocation
 import com.smoothmoves.app.domain.rules.TaskDueUpdate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,10 +92,29 @@ internal class DevPassSandbox(
     private val peopleByMoveId = MutableStateFlow<Map<String, List<Person>>>(emptyMap())
     private val spacesByMoveId = MutableStateFlow<Map<String, List<Space>>>(emptyMap())
     private val boxesByMoveId = MutableStateFlow<Map<String, List<Box>>>(emptyMap())
+    private val boxContentsPhotos = MutableStateFlow<Map<Pair<String, String>, String>>(emptyMap())
     private val activityByMoveId = MutableStateFlow<Map<String, List<ActivityEntry>>>(emptyMap())
     private val tasksByMoveId = MutableStateFlow<Map<String, List<Task>>>(emptyMap())
     private val categoriesByMoveId = MutableStateFlow<Map<String, List<Category>>>(emptyMap())
     private val expensesByMoveId = MutableStateFlow<Map<String, List<Expense>>>(emptyMap())
+
+    val hasAnyMoves: Boolean
+        get() = movesById.value.isNotEmpty()
+
+    fun signInSandboxAccount(displayName: String, email: String): AuthUser {
+        val cleanName = displayName.trim().ifEmpty { "Member" }
+        val uid = "uid-sandbox-${email.trim().lowercase(Locale.ROOT).hashCode().toUInt()}"
+        val user = AuthUser(
+            uid = uid,
+            email = email.trim(),
+            displayName = cleanName,
+            usesPasswordProvider = true,
+            initials = Codes.deriveInitials(cleanName),
+        )
+        _userFlow.value = user
+        _isActive.value = true
+        return user
+    }
 
     suspend fun activate() {
         _userFlow.value = AuthUser(
@@ -460,6 +480,15 @@ internal class DevPassSandbox(
                 } else {
                     emptyList()
                 }
+                val takenInitials = if (isMemberCode) {
+                    val memberInits = membersByMoveId.value[moveId].orEmpty()
+                        .filter { it.role.isFullMember }
+                        .mapNotNull { Codes.normaliseInitials(it.initials) }
+                    val rosterInits = unclaimed.mapNotNull { Codes.normaliseInitials(it.initials) }
+                    (memberInits + rosterInits).distinct().sorted()
+                } else {
+                    emptyList()
+                }
                 val existingRole = membersByMoveId.value[moveId].orEmpty()
                     .firstOrNull { it.uid == _userFlow.value.uid }?.role
                 return AppResult.Success(
@@ -469,6 +498,7 @@ internal class DevPassSandbox(
                         codeType = codeType,
                         alreadyJoinedRole = existingRole,
                         unclaimedRoster = unclaimed,
+                        takenMemberInitials = takenInitials,
                     ),
                 )
             }
@@ -479,25 +509,109 @@ internal class DevPassSandbox(
     suspend fun joinMove(
         normalisedCode: String,
         rosterId: String? = null,
+        joinAsNewMember: Boolean = false,
+        memberName: String? = null,
+        memberInitials: String? = null,
     ): AppResult<String, FunctionError> {
         val inspected = when (val res = inspectJoinCode(normalisedCode)) {
             is AppResult.Success -> res.value
             is AppResult.Failure -> return AppResult.Failure(res.error)
         }
-        val uid = _userFlow.value.uid
-        if (inspected.codeType == JoinCodeType.MEMBER_ROSTER && inspected.alreadyJoinedRole == null) {
-            val slot = rosterByMoveId.value[inspected.moveId].orEmpty()
-                .firstOrNull { it.id == rosterId && !it.isClaimed }
-                ?: return AppResult.Failure(FunctionError.MOVE_FULL_OR_PRECONDITION)
-            val now = clock.now()
-            rosterByMoveId.update { all ->
-                all + (inspected.moveId to all[inspected.moveId].orEmpty().map {
-                    if (it.id == slot.id) it.copy(claimedByUid = uid, claimedAt = now) else it
-                })
+        val moveId = inspected.moveId
+        val currentUser = _userFlow.value
+        val uid = currentUser.uid
+        val now = clock.now()
+
+        if (inspected.alreadyJoinedRole != null) {
+            sessionStore.markServerSnapshotReceived(uid, moveId)
+            return AppResult.Success(moveId)
+        }
+
+        val currentMembers = membersByMoveId.value[moveId].orEmpty()
+        if (currentMembers.size >= 10) {
+            return AppResult.Failure(FunctionError.MOVE_FULL_OR_PRECONDITION)
+        }
+
+        when (inspected.codeType) {
+            JoinCodeType.MEMBER_ROSTER -> {
+                if (joinAsNewMember) {
+                    val cleanName = (memberName ?: currentUser.displayName ?: "Member").trim()
+                    if (cleanName.length !in 1..60) return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
+                    val cleanInit = Codes.normaliseInitials(
+                        memberInitials ?: currentUser.initials ?: Codes.deriveInitials(cleanName),
+                    ) ?: return AppResult.Failure(FunctionError.INVALID_ARGUMENT)
+                    if (cleanInit in inspected.takenMemberInitials) {
+                        return AppResult.Failure(FunctionError.ALREADY_EXISTS)
+                    }
+                    val usedColors = peopleByMoveId.value[moveId].orEmpty().map { it.color }
+                    val newPersonId = Ids.newId()
+                    createPerson(
+                        moveId = moveId,
+                        personId = newPersonId,
+                        name = cleanName,
+                        initials = cleanInit,
+                        color = ColorKey.nextPersonColor(usedColors),
+                        linkedUid = uid,
+                        actorUid = uid,
+                        roleKind = PersonRoleKind.MEMBER,
+                    )
+                    val newMember = Member(uid, MoveRole.MEMBER, cleanName, now, newPersonId, cleanInit)
+                    membersByMoveId.update { all -> all + (moveId to (all[moveId].orEmpty() + newMember)) }
+                    moveRefsByUid.update { all ->
+                        val existing = all[uid].orEmpty().filterNot { it.moveId == moveId }
+                        all + (uid to (listOf(MoveRef(moveId, MoveRole.MEMBER, now)) + existing))
+                    }
+                } else {
+                    val slot = rosterByMoveId.value[moveId].orEmpty()
+                        .firstOrNull { it.id == rosterId && !it.isClaimed }
+                        ?: return AppResult.Failure(FunctionError.MOVE_FULL_OR_PRECONDITION)
+                    rosterByMoveId.update { all ->
+                        all + (moveId to all[moveId].orEmpty().map {
+                            if (it.id == slot.id) it.copy(claimedByUid = uid, claimedAt = now) else it
+                        })
+                    }
+                    updatePerson(
+                        moveId = moveId,
+                        personId = slot.personId,
+                        updates = PersonUpdates(linkedUid = uid, updateLinkedUid = true),
+                        actorUid = uid,
+                    )
+                    val newMember = Member(uid, MoveRole.MEMBER, slot.name, now, slot.personId, slot.initials)
+                    membersByMoveId.update { all -> all + (moveId to (all[moveId].orEmpty() + newMember)) }
+                    moveRefsByUid.update { all ->
+                        val existing = all[uid].orEmpty().filterNot { it.moveId == moveId }
+                        all + (uid to (listOf(MoveRef(moveId, MoveRole.MEMBER, now)) + existing))
+                    }
+                }
+            }
+            JoinCodeType.HELPER -> {
+                val cleanName = currentUser.displayName?.takeIf { it.isNotBlank() } ?: "Helper"
+                val cleanInit = Codes.normaliseInitials(currentUser.initials) ?: Codes.deriveInitials(cleanName)
+                val helperPersonId = Ids.newId()
+                createPerson(
+                    moveId = moveId,
+                    personId = helperPersonId,
+                    name = cleanName,
+                    initials = cleanInit,
+                    color = ColorKey.TEAL,
+                    linkedUid = uid,
+                    actorUid = uid,
+                    roleKind = PersonRoleKind.HELPER,
+                )
+                val newMember = Member(uid, MoveRole.HELPER, cleanName, now, helperPersonId, cleanInit)
+                membersByMoveId.update { all -> all + (moveId to (all[moveId].orEmpty() + newMember)) }
+                moveRefsByUid.update { all ->
+                    val existing = all[uid].orEmpty().filterNot { it.moveId == moveId }
+                    all + (uid to (listOf(MoveRef(moveId, MoveRole.HELPER, now)) + existing))
+                }
             }
         }
-        sessionStore.markServerSnapshotReceived(uid, inspected.moveId)
-        return AppResult.Success(inspected.moveId)
+        movesById.update { all ->
+            val currentMove = all[moveId] ?: return@update all
+            all + (moveId to currentMove.copy(memberCount = currentMove.memberCount + 1))
+        }
+        sessionStore.markServerSnapshotReceived(uid, moveId)
+        return AppResult.Success(moveId)
     }
 
     fun rotateJoinCode(
@@ -804,6 +918,20 @@ internal class DevPassSandbox(
     fun observeBoxActivity(moveId: String, boxId: String): Flow<List<ActivityEntry>> =
         activityByMoveId.map { it[moveId].orEmpty().filter { entry -> entry.boxId == boxId } }
 
+    fun observeBoxContentsPhoto(moveId: String, boxId: String): Flow<String?> =
+        boxContentsPhotos.map { it[moveId to boxId] }
+
+    fun saveBoxContentsPhoto(moveId: String, boxId: String, imageBase64: String, actorUid: String) {
+        if (imageBase64.isBlank()) return
+        boxContentsPhotos.update { it + ((moveId to boxId) to imageBase64) }
+        updateBox(moveId, boxId, BoxFieldUpdates(hasContentsPhoto = true), actorUid)
+    }
+
+    fun deleteBoxContentsPhoto(moveId: String, boxId: String, actorUid: String) {
+        boxContentsPhotos.update { it - (moveId to boxId) }
+        updateBox(moveId, boxId, BoxFieldUpdates(hasContentsPhoto = false), actorUid)
+    }
+
     fun createBox(
         moveId: String,
         boxId: String,
@@ -899,6 +1027,10 @@ internal class DevPassSandbox(
                         notes = updates.notes ?: b.notes,
                         personId = if (updates.updatePersonId) updates.personId else b.personId,
                         destinationSpaceId = if (updates.updateDestinationSpaceId) updates.destinationSpaceId else b.destinationSpaceId,
+                        stagingLocation = updates.stagingLocation ?: b.stagingLocation,
+                        destinationLocation = updates.destinationLocation ?: b.destinationLocation,
+                        boxIconBase64 = if (updates.updateBoxIcon) updates.boxIconBase64 else b.boxIconBase64,
+                        hasContentsPhoto = updates.hasContentsPhoto ?: b.hasContentsPhoto,
                         shortCode = updates.shortCodeReplacement ?: b.shortCode,
                         provenance = updatedProvenance(b.provenance, actorUid),
                     )
@@ -1243,6 +1375,35 @@ internal class DevPassSandbox(
         val restored = expense.copy(provenance = updatedProvenance(expense.provenance, actorUid))
         expensesByMoveId.update { map ->
             map + (moveId to (map[moveId].orEmpty().filterNot { it.id == expense.id } + restored))
+        }
+    }
+
+    fun applyBudgetPresetBatch(
+        moveId: String,
+        budgetTotalMinor: Long,
+        allocations: List<CalculatedCategoryAllocation>,
+        existingCategoryIds: Set<String>,
+        actorUid: String,
+    ) {
+        updateBudgetTotal(moveId, budgetTotalMinor, actorUid)
+        allocations.forEach { alloc ->
+            val catId = alloc.spec.categoryId
+            if (catId in existingCategoryIds) {
+                updateCategory(moveId, catId, CategoryUpdates(plannedMinor = alloc.plannedMinor), actorUid)
+            } else {
+                val created = Category(
+                    id = catId,
+                    name = alloc.spec.defaultName,
+                    plannedMinor = alloc.plannedMinor,
+                    color = alloc.spec.color,
+                    icon = alloc.spec.iconKey,
+                    systemKey = alloc.spec.systemKey,
+                    provenance = newProvenance(actorUid),
+                )
+                categoriesByMoveId.update { map ->
+                    map + (moveId to (map[moveId].orEmpty().filterNot { it.id == catId } + created))
+                }
+            }
         }
     }
 

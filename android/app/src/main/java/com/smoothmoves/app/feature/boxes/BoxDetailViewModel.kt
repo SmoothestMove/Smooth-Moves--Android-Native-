@@ -44,6 +44,9 @@ data class BoxDetailUiState(
     val isDuplicateShortCode: Boolean = false,
     val editedName: String = "",
     val editedNotes: String = "",
+    val editedStagingLocation: String = "",
+    val editedDestinationLocation: String = "",
+    val contentsPhotoBase64: String? = null,
     val newItemInput: String = "",
     val people: List<Person> = emptyList(),
     val spaces: List<Space> = emptyList(),
@@ -57,6 +60,9 @@ data class BoxDetailUiState(
 ) {
     val isHelper: Boolean
         get() = role.isHelper
+
+    val isFirstScanSetup: Boolean
+        get() = !role.isHelper && box?.status == BoxStatus.PREPARED
 }
 
 class BoxDetailViewModel(
@@ -74,6 +80,8 @@ class BoxDetailViewModel(
     private data class LocalEditState(
         val editedName: String? = null,
         val editedNotes: String? = null,
+        val editedStagingLocation: String? = null,
+        val editedDestinationLocation: String? = null,
         val newItemInput: String = "",
         val pendingStatusJump: PendingStatusJump? = null,
         val showNamePromptForAdvance: Boolean = false,
@@ -91,8 +99,12 @@ class BoxDetailViewModel(
         boxRepository.observeBoxActivity(moveId, boxId),
         personRepository.observePeople(moveId),
         spaceRepository.observeSpaces(moveId),
-        combine(memberRepository.observeMembers(moveId), localEdit) { m, l -> m to l },
-    ) { boxes, history, people, spaces, (members, local) ->
+        combine(
+            memberRepository.observeMembers(moveId),
+            boxRepository.observeBoxContentsPhoto(moveId, boxId),
+            localEdit,
+        ) { m, photo, l -> Triple(m, photo, l) },
+    ) { boxes, history, people, spaces, (members, contentsPhoto, local) ->
         allBoxesCache.value = boxes
         val box = boxes.firstOrNull { it.id == boxId }
 
@@ -112,6 +124,9 @@ class BoxDetailViewModel(
             isDuplicateShortCode = !role.isHelper && box != null && BoxLookupRules.isLaterDuplicate(box, boxes),
             editedName = local.editedName ?: box?.name.orEmpty(),
             editedNotes = local.editedNotes ?: box?.notes.orEmpty(),
+            editedStagingLocation = local.editedStagingLocation ?: box?.stagingLocation.orEmpty(),
+            editedDestinationLocation = local.editedDestinationLocation ?: box?.destinationLocation.orEmpty(),
+            contentsPhotoBase64 = contentsPhoto,
             newItemInput = local.newItemInput,
             people = people,
             spaces = spaces,
@@ -137,18 +152,127 @@ class BoxDetailViewModel(
         localEdit.update { it.copy(editedNotes = value.take(Box.MAX_NOTES_LENGTH)) }
     }
 
+    fun onStagingLocationChange(value: String) {
+        localEdit.update { it.copy(editedStagingLocation = value.take(Box.MAX_LOCATION_LENGTH)) }
+    }
+
+    fun onDestinationLocationChange(value: String) {
+        localEdit.update { it.copy(editedDestinationLocation = value.take(Box.MAX_LOCATION_LENGTH)) }
+    }
+
     fun saveNameAndNotes() {
         if (role.isHelper) return
-        val currentBox = uiState.value.box ?: return
-        val newName = uiState.value.editedName.trim()
-        val newNotes = uiState.value.editedNotes
+        val currentState = uiState.value
+        val currentBox = currentState.box ?: return
+        val newName = currentState.editedName.trim()
+        if (currentBox.status != BoxStatus.PREPARED && newName.isEmpty()) return
+        val newNotes = currentState.editedNotes
+        val newStaging = currentState.editedStagingLocation.trim()
+        val newDestination = currentState.editedDestinationLocation.trim()
         boxRepository.updateBox(
             moveId = moveId,
             boxId = currentBox.id,
-            updates = BoxFieldUpdates(name = newName, notes = newNotes),
+            updates = BoxFieldUpdates(
+                name = newName,
+                notes = newNotes,
+                stagingLocation = newStaging,
+                destinationLocation = newDestination,
+            ),
             actorUid = currentUid,
         )
-        localEdit.update { it.copy(editedName = newName, editedNotes = newNotes) }
+        localEdit.update {
+            it.copy(
+                editedName = newName,
+                editedNotes = newNotes,
+                editedStagingLocation = newStaging,
+                editedDestinationLocation = newDestination,
+            )
+        }
+    }
+
+    fun saveFirstScanAndPack() {
+        if (role.isHelper) return
+        val currentState = uiState.value
+        val currentBox = currentState.box ?: return
+        val newName = currentState.editedName.trim()
+        if (newName.isEmpty()) {
+            localEdit.update { it.copy(showNamePromptForAdvance = true, advanceNameInput = "") }
+            return
+        }
+        val newNotes = currentState.editedNotes
+        val newStaging = currentState.editedStagingLocation.trim()
+        val newDestination = currentState.editedDestinationLocation.trim()
+        boxRepository.updateBox(
+            moveId = moveId,
+            boxId = currentBox.id,
+            updates = BoxFieldUpdates(
+                name = newName,
+                notes = newNotes,
+                stagingLocation = newStaging,
+                destinationLocation = newDestination,
+            ),
+            actorUid = currentUid,
+        )
+        localEdit.update {
+            it.copy(
+                editedName = newName,
+                editedNotes = newNotes,
+                editedStagingLocation = newStaging,
+                editedDestinationLocation = newDestination,
+            )
+        }
+        if (currentBox.status == BoxStatus.PREPARED) {
+            commitStatusChange(currentBox, BoxStatus.PACKED, optionalName = newName)
+        }
+    }
+
+    fun saveBoxExteriorIcon(base64: String) {
+        if (role.isHelper || base64.isBlank()) return
+        val currentBox = uiState.value.box ?: return
+        boxRepository.updateBox(
+            moveId = moveId,
+            boxId = currentBox.id,
+            updates = BoxFieldUpdates(
+                boxIconBase64 = base64.take(Box.MAX_ICON_BASE64_LENGTH),
+                updateBoxIcon = true,
+            ),
+            actorUid = currentUid,
+        )
+    }
+
+    fun removeBoxExteriorIcon() {
+        if (role.isHelper) return
+        val currentBox = uiState.value.box ?: return
+        boxRepository.updateBox(
+            moveId = moveId,
+            boxId = currentBox.id,
+            updates = BoxFieldUpdates(
+                boxIconBase64 = null,
+                updateBoxIcon = true,
+            ),
+            actorUid = currentUid,
+        )
+    }
+
+    fun saveBoxContentsPhoto(base64: String) {
+        if (role.isHelper || base64.isBlank()) return
+        val currentBox = uiState.value.box ?: return
+        boxRepository.saveBoxContentsPhoto(
+            moveId = moveId,
+            boxId = currentBox.id,
+            imageBase64 = base64.take(Box.MAX_CONTENTS_PHOTO_BASE64_LENGTH),
+            actorUid = currentUid,
+        )
+    }
+
+    fun removeBoxContentsPhoto() {
+        if (role.isHelper) return
+        val currentBox = uiState.value.box ?: return
+        boxRepository.deleteBoxContentsPhoto(
+            moveId = moveId,
+            boxId = currentBox.id,
+            actorUid = currentUid,
+        )
     }
 
     fun selectPerson(personId: String?) {

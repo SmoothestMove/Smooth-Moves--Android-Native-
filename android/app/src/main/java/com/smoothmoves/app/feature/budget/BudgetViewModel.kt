@@ -23,10 +23,14 @@ import com.smoothmoves.app.data.session.NetworkMonitor
 import com.smoothmoves.app.domain.model.Category
 import com.smoothmoves.app.domain.model.Expense
 import com.smoothmoves.app.domain.model.Move
+import com.smoothmoves.app.domain.rules.BudgetPresetCalculator
+import com.smoothmoves.app.domain.rules.BudgetPresetMode
 import com.smoothmoves.app.domain.rules.BudgetState
 import com.smoothmoves.app.domain.rules.BudgetSummary
 import com.smoothmoves.app.domain.rules.BudgetThresholdState
+import com.smoothmoves.app.domain.rules.CalculatedCategoryAllocation
 import com.smoothmoves.app.domain.rules.CategorySpendSummary
+import com.smoothmoves.app.domain.rules.MoveDistancePreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +79,9 @@ data class BudgetUiState(
     val showSetTotalDialog: Boolean = false,
     val totalBudgetInput: String = "",
     val totalBudgetError: MoneyParseError? = null,
+    val budgetPresetMode: BudgetPresetMode = BudgetPresetMode.BLANK,
+    val moveDistancePreset: MoveDistancePreset = MoveDistancePreset.SHORT_DISTANCE,
+    val calculatedPreviewAllocations: List<CalculatedCategoryAllocation> = emptyList(),
     val summary: BudgetSummary = BudgetSummary(
         budgetTotalMinor = null,
         spentMinor = 0L,
@@ -118,6 +125,8 @@ class BudgetViewModel(
         val showSetTotalDialog: Boolean = false,
         val totalBudgetInput: String = "",
         val totalBudgetError: MoneyParseError? = null,
+        val budgetPresetMode: BudgetPresetMode = BudgetPresetMode.BLANK,
+        val moveDistancePreset: MoveDistancePreset = MoveDistancePreset.SHORT_DISTANCE,
         val searchQuery: String,
         val categoryFilterId: String?,
         val lastUsedCategoryId: String?,
@@ -186,6 +195,26 @@ class BudgetViewModel(
             .map { (dateIso, items) -> ExpenseDateGroup(dateIso = dateIso, expenses = items) }
 
         val hasTotalBudget = move?.budgetTotalMinor != null && move.budgetTotalMinor > 0L
+        val parsedPreviewTotal = when (
+            val parsed = Money.parse(
+                local.totalBudgetInput,
+                locale = locale,
+                currencyCode = currency,
+                allowZero = false,
+            )
+        ) {
+            is AppResult.Success -> parsed.value
+            is AppResult.Failure -> 0L
+        }
+        val previewAllocations = if (local.budgetPresetMode == BudgetPresetMode.CALCULATED) {
+            BudgetPresetCalculator.calculateAllocations(
+                budgetTotalMinor = parsedPreviewTotal,
+                presetMode = BudgetPresetMode.CALCULATED,
+                distancePreset = local.moveDistancePreset,
+            )
+        } else {
+            emptyList()
+        }
 
         BudgetUiState(
             move = move,
@@ -197,6 +226,9 @@ class BudgetViewModel(
             showSetTotalDialog = local.showSetTotalDialog,
             totalBudgetInput = local.totalBudgetInput,
             totalBudgetError = local.totalBudgetError,
+            budgetPresetMode = local.budgetPresetMode,
+            moveDistancePreset = local.moveDistancePreset,
+            calculatedPreviewAllocations = previewAllocations,
             summary = summary,
             categories = sortedCategories,
             categoriesById = sortedCategories.associateBy { it.id },
@@ -247,16 +279,55 @@ class BudgetViewModel(
         localState.update { it.copy(totalBudgetInput = value, totalBudgetError = null) }
     }
 
+    fun onBudgetPresetModeChange(mode: BudgetPresetMode) {
+        localState.update { it.copy(budgetPresetMode = mode) }
+    }
+
+    fun onMoveDistancePresetChange(distance: MoveDistancePreset) {
+        localState.update { it.copy(moveDistancePreset = distance) }
+    }
+
     fun saveTotalBudget() {
-        val raw = localState.value.totalBudgetInput
+        val currentLocal = localState.value
+        val raw = currentLocal.totalBudgetInput
         val currency = uiState.value.currencyCode
+        val hadExistingTotal = (uiState.value.move?.budgetTotalMinor ?: 0L) > 0L
         when (val res = Money.parse(raw, locale = localeProvider(), currencyCode = currency, allowZero = false)) {
             is AppResult.Success -> {
+                val totalMinor = res.value
                 moveRepository.updateBudgetTotal(
                     moveId = moveId,
-                    budgetTotalMinor = res.value,
+                    budgetTotalMinor = totalMinor,
                     actorUid = currentUid,
                 )
+                val existingCatIds = latestCategories.value.map { it.id }.toSet()
+                if (currentLocal.budgetPresetMode == BudgetPresetMode.CALCULATED) {
+                    val allocations = BudgetPresetCalculator.calculateAllocations(
+                        budgetTotalMinor = totalMinor,
+                        presetMode = BudgetPresetMode.CALCULATED,
+                        distancePreset = currentLocal.moveDistancePreset,
+                    )
+                    budgetRepository.applyBudgetPresetBatch(
+                        moveId = moveId,
+                        budgetTotalMinor = totalMinor,
+                        allocations = allocations,
+                        existingCategoryIds = existingCatIds,
+                        actorUid = currentUid,
+                    )
+                } else if (!hadExistingTotal) {
+                    val blankAllocations = BudgetPresetCalculator.calculateAllocations(
+                        budgetTotalMinor = totalMinor,
+                        presetMode = BudgetPresetMode.BLANK,
+                        distancePreset = currentLocal.moveDistancePreset,
+                    )
+                    budgetRepository.applyBudgetPresetBatch(
+                        moveId = moveId,
+                        budgetTotalMinor = totalMinor,
+                        allocations = blankAllocations,
+                        existingCategoryIds = existingCatIds,
+                        actorUid = currentUid,
+                    )
+                }
                 val feedback = if (networkMonitor.isOnline.value) R.string.saved_online else R.string.saved_offline
                 localState.update {
                     it.copy(

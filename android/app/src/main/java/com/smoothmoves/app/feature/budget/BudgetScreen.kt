@@ -50,8 +50,10 @@ import com.smoothmoves.app.R
 import com.smoothmoves.app.core.Money
 import com.smoothmoves.app.domain.model.Category
 import com.smoothmoves.app.domain.model.Expense
+import com.smoothmoves.app.domain.rules.BudgetPresetMode
 import com.smoothmoves.app.domain.rules.BudgetThresholdState
 import com.smoothmoves.app.domain.rules.CategorySpendSummary
+import com.smoothmoves.app.domain.rules.MoveDistancePreset
 import com.smoothmoves.app.ui.components.EmptyStateSection
 import com.smoothmoves.app.ui.components.PrimaryActionButton
 import com.smoothmoves.app.ui.components.SectionCard
@@ -73,6 +75,8 @@ fun BudgetRoute(
         onOpenSetTotalDialog = viewModel::openSetTotalBudgetDialog,
         onDismissSetTotalDialog = viewModel::dismissSetTotalBudgetDialog,
         onTotalBudgetInputChange = viewModel::onTotalBudgetInputChange,
+        onBudgetPresetModeChange = viewModel::onBudgetPresetModeChange,
+        onMoveDistancePresetChange = viewModel::onMoveDistancePresetChange,
         onSaveTotalBudget = viewModel::saveTotalBudget,
         onClearTotalBudget = viewModel::clearTotalBudget,
         onSearchQueryChange = viewModel::onSearchQueryChange,
@@ -128,6 +132,8 @@ fun BudgetScreen(
     onUndo: () -> Unit,
     onUndoDismissed: () -> Unit,
     onSaveFeedbackConsumed: () -> Unit = {},
+    onBudgetPresetModeChange: (BudgetPresetMode) -> Unit = {},
+    onMoveDistancePresetChange: (MoveDistancePreset) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -321,6 +327,12 @@ fun BudgetScreen(
             onClearTotal = onClearTotalBudget,
             onDismiss = onDismissSetTotalDialog,
             onSave = onSaveTotalBudget,
+            locale = state.locale,
+            presetMode = state.budgetPresetMode,
+            distancePreset = state.moveDistancePreset,
+            calculatedPreview = state.calculatedPreviewAllocations,
+            onPresetModeChange = onBudgetPresetModeChange,
+            onDistancePresetChange = onMoveDistancePresetChange,
         )
     }
 

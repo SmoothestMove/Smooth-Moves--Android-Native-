@@ -301,14 +301,14 @@ class BoxesAndScanViewModelTest {
         assertEquals(BoxStatus.DELIVERED, boxRepo.boxesFlow.value.single().status)
         assertEquals(1, dashboardVm.uiState.value.totalBoxesCount)
 
-        // S1.5: Creating 120 labels at once produces 120 distinct PREPARED boxes and 10 PDF pages
+        // S1.5: Creating 120 labels at once produces 120 distinct PREPARED boxes and 14 PDF pages (9 labels/page)
         val batchRepo = FakeBoxRepository()
-        val fakeExporter = LabelPdfExporter { codes, _ ->
+        val fakeExporter = LabelPdfExporter { labels, _ ->
             Result.success(
                 GeneratedLabelSheet(
                     shareUriString = "content://com.smoothmoves.app.debug.fileprovider/labels/sheet.pdf",
-                    pageCount = LabelSheetLayout.pageCount(codes.size),
-                    labelCount = codes.size,
+                    pageCount = LabelSheetLayout.pageCount(labels.size),
+                    labelCount = labels.size,
                 ),
             )
         }
@@ -322,8 +322,9 @@ class BoxesAndScanViewModelTest {
             onBoxQuickCreated = {},
             userInitialsFallback = "JK",
         )
+        assertEquals("9", labelsVm.uiState.value.labelCountInput)
         labelsVm.onCountInputChange("120")
-        assertEquals(10, labelsVm.uiState.value.pagePreviewCount)
+        assertEquals(14, labelsVm.uiState.value.pagePreviewCount)
         assertEquals("JK-01", labelsVm.uiState.value.nextCodePreview)
         labelsVm.submitGenerateLabelsAndPdf()
 
@@ -332,7 +333,7 @@ class BoxesAndScanViewModelTest {
         assertEquals("JK-01", batchRepo.boxesFlow.value.first().shortCode)
         assertEquals("JK-120", batchRepo.boxesFlow.value.last().shortCode)
         assertTrue(batchRepo.boxesFlow.value.all { it.status == BoxStatus.PREPARED && it.printedAt != null })
-        assertEquals(10, labelsVm.uiState.value.generatedSheet?.pageCount)
+        assertEquals(14, labelsVm.uiState.value.generatedSheet?.pageCount)
 
         // V-CON-01: All F3 & F4 ViewModels construct cleanly with fakes and zero Firebase classes
         val peopleVm = PeopleSpacesViewModel(

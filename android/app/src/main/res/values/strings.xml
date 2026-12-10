@@ -241,6 +241,7 @@
     <string name="home_my_boxes_filter">My boxes only</string>
     <string name="home_milestone_packed">Packed</string>
     <string name="home_milestone_loaded">Loaded</string>
+    <string name="home_milestone_unloaded">Unloaded</string>
     <string name="home_milestone_delivered">Delivered</string>
     <string name="home_milestone_unpacked">Unpacked</string>
     <string name="home_progress_value_format">%1$d / %2$d (%3$d%%)</string>
@@ -301,15 +302,18 @@
     <string name="labels_tab_quick_add">Quick add one box</string>
     <string name="labels_quick_add_name_optional">Box name (leave blank for an empty label)</string>
     <string name="labels_quick_add_submit">Create box</string>
-    <string name="labels_count_heading">How many labels?</string>
+    <string name="labels_count_heading">How many labels? (sets of 9)</string>
+    <string name="labels_count_9">9</string>
+    <string name="labels_count_18">18</string>
+    <string name="labels_count_27">27</string>
     <string name="labels_count_12">12</string>
     <string name="labels_count_24">24</string>
     <string name="labels_count_36">36</string>
     <string name="labels_custom_count_label">Custom count (1 to 120)</string>
     <string name="error_labels_count_invalid">Choose between 1 and 120 labels.</string>
     <plurals name="labels_pages_preview">
-        <item quantity="one">%d page (up to 12 labels per page)</item>
-        <item quantity="other">%d pages (12 labels per page)</item>
+        <item quantity="one">%d page (up to 9 labels per page)</item>
+        <item quantity="other">%d pages (9 labels per page)</item>
     </plurals>
     <string name="labels_generate_pdf">Create labels &amp; PDF</string>
     <string name="labels_generating_progress">Creating label PDF…</string>
@@ -359,6 +363,7 @@
     <string name="status_prepared">Prepared</string>
     <string name="status_packed">Packed</string>
     <string name="status_loaded">Loaded</string>
+    <string name="status_unloaded">Unloaded</string>
     <string name="status_delivered">Delivered</string>
     <string name="status_unpacked">Unpacked</string>
     <string name="status_unknown">Unknown</string>
@@ -611,4 +616,53 @@
     <string name="helper_assigned_tasks_banner">Showing checklist tasks assigned to you.</string>
     <string name="helper_empty_tasks_subtitle">Tasks assigned to you by move members will appear here.</string>
     <string name="helper_task_details_title">Assigned task</string>
+
+    <!-- Contract v3.2: Sign-up Member Confirmation, Box Icon & Contents Images, Locations, 9-up Colored Labels, Budget Presets -->
+    <string name="auth_confirm_member_title">Confirm which member you are</string>
+    <string name="auth_confirm_member_body">Joining %1$s — select your roster profile or join with your account name and initials:</string>
+    <string name="auth_join_code_retry_heading">Account created — enter a valid move code</string>
+    <string name="auth_join_code_retry_submit">Join move with code</string>
+    <string name="auth_skip_move_code_action">Skip and create or choose a move later</string>
+    <string name="moves_roster_suggested_format">%1$s (%2$s) · Matches your initials</string>
+    <string name="moves_join_as_new_member_section">Not listed above?</string>
+    <string name="moves_join_as_new_member_button">Join as %1$s (%2$s)</string>
+    <string name="error_member_initials_taken">Those initials are already used by another member on this move. Enter unique initials above.</string>
+
+    <string name="box_first_scan_banner">First scan setup — add a box icon image, picture of contents, staging and destination locations, and name this box to mark it Packed.</string>
+    <string name="action_save_and_pack">Save &amp; mark Packed</string>
+    <string name="action_open_full_box_setup">Open full box setup</string>
+    <string name="box_field_staging_location">Staging location (before loading)</string>
+    <string name="box_staging_location_helper">Where this box is staged before loading (e.g. Garage door, Front entry)</string>
+    <string name="box_field_destination_location">Destination location (off truck)</string>
+    <string name="box_destination_location_helper">Where this box goes when taken off the truck (e.g. Upstairs hall, Master closet)</string>
+    <string name="box_staging_summary_format">Staged: %1$s</string>
+    <string name="box_destination_summary_format">Destination: %1$s</string>
+
+    <string name="box_images_heading">Box icon &amp; contents pictures</string>
+    <string name="box_icon_label">Box exterior icon</string>
+    <string name="box_icon_helper">Take an image of the outside of the box to use as its icon</string>
+    <string name="box_icon_content_desc">Exterior icon image for box %1$s</string>
+    <string name="action_take_box_icon">Take box icon</string>
+    <string name="action_pick_box_icon">Choose icon image</string>
+    <string name="action_remove_box_icon">Remove box icon</string>
+
+    <string name="box_contents_image_label">Picture of contents</string>
+    <string name="box_contents_image_helper">Snap what is packed inside before sealing the box</string>
+    <string name="box_contents_image_content_desc">Contents picture for box %1$s</string>
+    <string name="action_take_contents_image">Take contents picture</string>
+    <string name="action_pick_contents_image">Choose contents image</string>
+    <string name="action_remove_contents_image">Remove contents picture</string>
+
+    <string name="labels_member_color_preview_format">Label border colour: %1$s</string>
+
+    <string name="budget_preset_heading">Budget setup preset</string>
+    <string name="budget_preset_blank">Blank</string>
+    <string name="budget_preset_calculated">Calculated</string>
+    <string name="budget_preset_blank_helper">Categories start at zero so you can enter your own planned amounts.</string>
+    <string name="budget_preset_calculated_helper">Predefines category amounts from statistical DIY move benchmarks.</string>
+    <string name="budget_distance_heading">Move distance</string>
+    <string name="budget_distance_short">Short distance (local, ~50 mi)</string>
+    <string name="budget_distance_long">Long distance (cross-state)</string>
+    <string name="budget_calculated_preview_heading">Calculated category breakdown</string>
+    <string name="budget_calculated_row_format">%1$s (%2$d%%–%3$d%%): %4$s</string>
 </resources>

@@ -3,6 +3,7 @@ package com.smoothmoves.app.data.repo
 import com.smoothmoves.app.domain.model.Category
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Expense
+import com.smoothmoves.app.domain.rules.CalculatedCategoryAllocation
 import kotlinx.coroutines.flow.Flow
 
 data class CategoryUpdates(
@@ -89,4 +90,34 @@ interface BudgetRepository {
         expense: Expense,
         actorUid: String,
     )
+
+    fun applyBudgetPresetBatch(
+        moveId: String,
+        budgetTotalMinor: Long,
+        allocations: List<CalculatedCategoryAllocation>,
+        existingCategoryIds: Set<String>,
+        actorUid: String,
+    ) {
+        allocations.forEach { alloc ->
+            val catId = alloc.spec.categoryId
+            if (catId in existingCategoryIds) {
+                updateCategory(
+                    moveId = moveId,
+                    categoryId = catId,
+                    updates = CategoryUpdates(plannedMinor = alloc.plannedMinor),
+                    actorUid = actorUid,
+                )
+            } else {
+                createCategory(
+                    moveId = moveId,
+                    categoryId = catId,
+                    name = alloc.spec.defaultName,
+                    plannedMinor = alloc.plannedMinor,
+                    color = alloc.spec.color,
+                    icon = alloc.spec.iconKey,
+                    actorUid = actorUid,
+                )
+            }
+        }
+    }
 }

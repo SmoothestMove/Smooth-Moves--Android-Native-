@@ -37,6 +37,7 @@ import com.smoothmoves.app.ui.components.PrimaryActionButton
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SemanticBanner
 import com.smoothmoves.app.ui.components.SpacePicker
+import com.smoothmoves.app.ui.theme.PaletteSwatch
 import com.smoothmoves.app.ui.theme.SmoothMovesIcons
 import com.smoothmoves.app.ui.theme.SmoothMovesSpacing
 import com.smoothmoves.app.ui.theme.SmoothMovesTargets
@@ -124,9 +125,9 @@ fun LabelsScreen(
                     verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
                 ) {
                     listOf(
-                        12 to R.string.labels_count_12,
-                        24 to R.string.labels_count_24,
-                        36 to R.string.labels_count_36,
+                        9 to R.string.labels_count_9,
+                        18 to R.string.labels_count_18,
+                        27 to R.string.labels_count_27,
                     ).forEach { (preset, labelRes) ->
                         FilterChip(
                             selected = state.parsedCount == preset,
@@ -171,10 +172,21 @@ fun LabelsScreen(
                     labelRes = R.string.labels_member_picker_label,
                 )
 
+                val memberSwatch = PaletteSwatch.fromStorageKey(
+                    if (state.resolvedMemberColor.isStorable) state.resolvedMemberColor.name else ColorKey.BLUE.name,
+                )
                 Text(
                     text = stringResource(R.string.labels_next_code_preview_format, state.nextCodePreview),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.labels_member_color_preview_format,
+                        stringResource(memberSwatch.spokenNameRes),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 SpacePicker(
@@ -263,10 +275,21 @@ fun LabelsScreen(
                     labelRes = R.string.labels_member_picker_label,
                 )
 
+                val memberSwatch = PaletteSwatch.fromStorageKey(
+                    if (state.resolvedMemberColor.isStorable) state.resolvedMemberColor.name else ColorKey.BLUE.name,
+                )
                 Text(
                     text = stringResource(R.string.labels_next_code_preview_format, state.nextCodePreview),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.labels_member_color_preview_format,
+                        stringResource(memberSwatch.spokenNameRes),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 SpacePicker(

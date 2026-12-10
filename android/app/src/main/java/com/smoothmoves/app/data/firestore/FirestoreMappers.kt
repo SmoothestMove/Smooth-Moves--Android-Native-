@@ -181,6 +181,10 @@ internal object FirestoreMappers {
             destinationSpaceId = doc.getString("destinationSpaceId"),
             printedAt = doc.estimatedInstant("printedAt"),
             provenance = provenance,
+            stagingLocation = doc.getString("stagingLocation").orEmpty(),
+            destinationLocation = doc.getString("destinationLocation").orEmpty(),
+            boxIconBase64 = doc.getString("boxIconBase64"),
+            hasContentsPhoto = doc.getBoolean("hasContentsPhoto") == true,
         )
     }
 

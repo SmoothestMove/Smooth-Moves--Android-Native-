@@ -21,6 +21,7 @@ import com.smoothmoves.app.domain.model.Subtask
 import com.smoothmoves.app.domain.model.Task
 import com.smoothmoves.app.domain.model.TaskPriority
 import com.smoothmoves.app.domain.model.TaskStatus
+import com.smoothmoves.app.domain.rules.CalculatedCategoryAllocation
 import com.smoothmoves.app.domain.rules.TaskDueUpdate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -392,6 +393,47 @@ class FirestoreBudgetRepository(
             note = expense.note,
             actorUid = actorUid,
         )
+    }
+
+    override fun applyBudgetPresetBatch(
+        moveId: String,
+        budgetTotalMinor: Long,
+        allocations: List<CalculatedCategoryAllocation>,
+        existingCategoryIds: Set<String>,
+        actorUid: String,
+    ) {
+        val db = provider.dbOrNull() ?: return
+        val moveRef = db.collection("moves").document(moveId)
+        val categoriesCol = moveRef.collection("categories")
+        val batch = db.batch()
+
+        val moveFields = HashMap<String, Any?>(provenanceOnUpdate(actorUid)).apply {
+            put("budgetTotalMinor", budgetTotalMinor)
+        }
+        batch.update(moveRef, moveFields)
+
+        allocations.forEach { alloc ->
+            val catId = alloc.spec.categoryId
+            if (catId in existingCategoryIds) {
+                val updateFields = HashMap<String, Any?>(provenanceOnUpdate(actorUid)).apply {
+                    put("plannedMinor", alloc.plannedMinor)
+                }
+                batch.update(categoriesCol.document(catId), updateFields)
+            } else {
+                val createFields = HashMap<String, Any?>(provenanceOnCreate(actorUid)).apply {
+                    put("name", alloc.spec.defaultName)
+                    put("plannedMinor", alloc.plannedMinor)
+                    put("color", alloc.spec.color.toStorage())
+                    put("icon", alloc.spec.iconKey)
+                    put("systemKey", alloc.spec.systemKey)
+                }
+                batch.set(categoriesCol.document(catId), createFields)
+            }
+        }
+
+        with(provider) {
+            batch.commit().reportWriteFailure("applyBudgetPresetBatch")
+        }
     }
 
     companion object {

@@ -22,6 +22,7 @@ sealed interface BoxesProgress {
         override val planned: Int,
         val packed: MilestoneCount,
         val loaded: MilestoneCount,
+        val unloaded: MilestoneCount,
         val delivered: MilestoneCount,
         val unpacked: MilestoneCount,
         override val labelsReady: Int,
@@ -50,6 +51,7 @@ object MilestoneProgress {
 
         val packedCount = statuses.count { it.isAtOrPast(BoxStatus.PACKED) }
         val loadedCount = statuses.count { it.isAtOrPast(BoxStatus.LOADED) }
+        val unloadedCount = statuses.count { it.isAtOrPast(BoxStatus.UNLOADED) }
         val deliveredCount = statuses.count { it.isAtOrPast(BoxStatus.DELIVERED) }
         val unpackedCount = statuses.count { it == BoxStatus.UNPACKED }
         val labelsReady = statuses.count { it == BoxStatus.PREPARED }
@@ -58,6 +60,7 @@ object MilestoneProgress {
             planned = planned,
             packed = MilestoneCount(packedCount, (packedCount * 100) / planned),
             loaded = MilestoneCount(loadedCount, (loadedCount * 100) / planned),
+            unloaded = MilestoneCount(unloadedCount, (unloadedCount * 100) / planned),
             delivered = MilestoneCount(deliveredCount, (deliveredCount * 100) / planned),
             unpacked = MilestoneCount(unpackedCount, (unpackedCount * 100) / planned),
             labelsReady = labelsReady,

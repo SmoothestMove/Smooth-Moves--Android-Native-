@@ -42,20 +42,27 @@ class StatusProgressAndLabelsTest {
     fun U_ST_01_statusRulesNextStepAndConfirmationRules() {
         assertEquals(BoxStatus.PACKED, StatusRules.nextStep(BoxStatus.PREPARED))
         assertEquals(BoxStatus.LOADED, StatusRules.nextStep(BoxStatus.PACKED))
-        assertEquals(BoxStatus.DELIVERED, StatusRules.nextStep(BoxStatus.LOADED))
+        assertEquals(BoxStatus.UNLOADED, StatusRules.nextStep(BoxStatus.LOADED))
+        assertEquals(BoxStatus.DELIVERED, StatusRules.nextStep(BoxStatus.UNLOADED))
         assertEquals(BoxStatus.UNPACKED, StatusRules.nextStep(BoxStatus.DELIVERED))
         assertNull(StatusRules.nextStep(BoxStatus.UNPACKED))
         assertNull(StatusRules.nextStep(BoxStatus.UNKNOWN))
 
-        // Forward by 1 requires no confirmation
+        // Forward by 1 requires no confirmation (including LOADED -> UNLOADED -> DELIVERED)
         val forwardOne = StatusRules.evaluateTransition(BoxStatus.PACKED, BoxStatus.LOADED)
         assertTrue(forwardOne is StatusTransition.Immediate)
         assertFalse(forwardOne.requiresConfirmation)
+        val loadedToUnloaded = StatusRules.evaluateTransition(BoxStatus.LOADED, BoxStatus.UNLOADED)
+        assertTrue(loadedToUnloaded is StatusTransition.Immediate)
+        assertFalse(loadedToUnloaded.requiresConfirmation)
 
-        // Skipping forward > 1 requires confirmation
+        // Skipping forward > 1 (e.g. LOADED -> DELIVERED skipping UNLOADED) requires confirmation
         val skipAhead = StatusRules.evaluateTransition(BoxStatus.PREPARED, BoxStatus.LOADED)
         assertTrue(skipAhead is StatusTransition.RequiresConfirmation)
         assertTrue(skipAhead.requiresConfirmation)
+        val skipUnloaded = StatusRules.evaluateTransition(BoxStatus.LOADED, BoxStatus.DELIVERED)
+        assertTrue(skipUnloaded is StatusTransition.RequiresConfirmation)
+        assertTrue(skipUnloaded.requiresConfirmation)
 
         // Going backward requires confirmation
         val backward = StatusRules.evaluateTransition(BoxStatus.DELIVERED, BoxStatus.PACKED)
@@ -158,6 +165,7 @@ class StatusProgressAndLabelsTest {
 
         val expPacked = expected["packed"] as Map<String, Long>
         val expLoaded = expected["loaded"] as Map<String, Long>
+        val expUnloaded = expected["unloaded"] as Map<String, Long>
         val expDelivered = expected["delivered"] as Map<String, Long>
         val expUnpacked = expected["unpacked"] as Map<String, Long>
 
@@ -165,14 +173,17 @@ class StatusProgressAndLabelsTest {
         assertEquals(expPacked["pct"]!!.toInt(), result.packed.percent)
         assertEquals(expLoaded["n"]!!.toInt(), result.loaded.count)
         assertEquals(expLoaded["pct"]!!.toInt(), result.loaded.percent)
+        assertEquals(expUnloaded["n"]!!.toInt(), result.unloaded.count)
+        assertEquals(expUnloaded["pct"]!!.toInt(), result.unloaded.percent)
         assertEquals(expDelivered["n"]!!.toInt(), result.delivered.count)
         assertEquals(expDelivered["pct"]!!.toInt(), result.delivered.percent)
         assertEquals(expUnpacked["n"]!!.toInt(), result.unpacked.count)
         assertEquals(expUnpacked["pct"]!!.toInt(), result.unpacked.percent)
 
-        // Contract invariant 3: Packed >= Loaded >= Delivered >= Unpacked <= planned
+        // Contract invariant 3: Packed >= Loaded >= Unloaded >= Delivered >= Unpacked <= planned
         assertTrue(result.packed.count >= result.loaded.count)
-        assertTrue(result.loaded.count >= result.delivered.count)
+        assertTrue(result.loaded.count >= result.unloaded.count)
+        assertTrue(result.unloaded.count >= result.delivered.count)
         assertTrue(result.delivered.count >= result.unpacked.count)
         assertTrue(result.packed.count <= result.planned)
 
@@ -203,37 +214,36 @@ class StatusProgressAndLabelsTest {
     }
 
     @Test
-    fun U_LBL_01_labelSheetLayout12PerPage10PagesFor120AndStaysInsideMargins() {
+    fun U_LBL_01_labelSheetLayout9PerPage14PagesFor120AndMatchesMeasurements2Markup() {
+        assertEquals(9, LabelSheetLayout.LABELS_PER_PAGE)
+        assertEquals(listOf(9, 18, 27), LabelSheetLayout.PRESET_COUNTS)
+        assertEquals("JK01", LabelSheetLayout.formatPrintedIdentifier("JK-01"))
         assertEquals(0, LabelSheetLayout.pageCount(0))
         assertEquals(1, LabelSheetLayout.pageCount(1))
-        assertEquals(1, LabelSheetLayout.pageCount(12))
-        assertEquals(2, LabelSheetLayout.pageCount(13))
-        assertEquals(10, LabelSheetLayout.pageCount(120))
+        assertEquals(1, LabelSheetLayout.pageCount(9))
+        assertEquals(2, LabelSheetLayout.pageCount(10))
+        assertEquals(14, LabelSheetLayout.pageCount(120))
 
-        listOf(PaperSize.LETTER, PaperSize.A4).forEach { paper ->
-            val pages = LabelSheetLayout.planPages(120, paper)
-            assertEquals(10, pages.size)
-            pages.forEachIndexed { pageIndex, page ->
-                assertEquals(pageIndex, page.pageIndex)
-                assertEquals(12, page.cells.size)
-                page.cells.forEach { cell ->
-                    assertTrue(
-                        "leftPt ${cell.leftPt} must be >= margin 36pt on $paper",
-                        cell.leftPt >= LabelSheetLayout.MIN_MARGIN_PT - 0.01f,
-                    )
-                    assertTrue(
-                        "topPt ${cell.topPt} must be >= margin 36pt on $paper",
-                        cell.topPt >= LabelSheetLayout.MIN_MARGIN_PT - 0.01f,
-                    )
-                    assertTrue(
-                        "rightPt ${cell.rightPt} must stay within right margin on $paper",
-                        cell.rightPt <= paper.widthPoints - LabelSheetLayout.MIN_MARGIN_PT + 0.01f,
-                    )
-                    assertTrue(
-                        "bottomPt ${cell.bottomPt} must stay within bottom margin on $paper",
-                        cell.bottomPt <= paper.heightPoints - LabelSheetLayout.MIN_MARGIN_PT + 0.01f,
-                    )
-                }
+        val letterPages = LabelSheetLayout.planPages(120, PaperSize.LETTER)
+        assertEquals(14, letterPages.size)
+        assertTrue(letterPages.dropLast(1).all { it.cells.size == 9 })
+        assertEquals(3, letterPages.last().cells.size)
+        val firstCell = letterPages.first().cells.first()
+        assertEquals(LabelSheetLayout.LETTER_LEFT_MARGIN_PT, firstCell.leftPt, 0.01f)
+        assertEquals(LabelSheetLayout.LETTER_TOP_MARGIN_PT, firstCell.topPt, 0.01f)
+        assertEquals(LabelSheetLayout.TARGET_CELL_WIDTH_PT, firstCell.rightPt - firstCell.leftPt, 0.01f)
+        assertEquals(LabelSheetLayout.TARGET_CELL_HEIGHT_PT, firstCell.bottomPt - firstCell.topPt, 0.01f)
+        assertEquals(LabelSheetLayout.TARGET_QR_SIZE_PT, firstCell.qrSizePt, 0.01f)
+        assertEquals(LabelSheetLayout.TARGET_LETTER_HEIGHT_PT, firstCell.letterCapHeightPt, 0.01f)
+
+        val a4Pages = LabelSheetLayout.planPages(120, PaperSize.A4)
+        assertEquals(14, a4Pages.size)
+        a4Pages.forEach { page ->
+            page.cells.forEach { cell ->
+                assertTrue(cell.leftPt >= 24f - 0.01f)
+                assertTrue(cell.topPt >= 24f - 0.01f)
+                assertTrue(cell.rightPt <= PaperSize.A4.widthPoints - 24f + 0.01f)
+                assertTrue(cell.bottomPt <= PaperSize.A4.heightPoints - 24f + 0.01f)
             }
         }
     }

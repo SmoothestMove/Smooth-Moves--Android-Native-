@@ -245,7 +245,7 @@
    "PACKED",
    "PACKED",
    "LOADED",
-   "LOADED",
+   "UNLOADED",
    "DELIVERED"
   ],
   "expected": {
@@ -257,6 +257,10 @@
    "loaded": {
     "n": 3,
     "pct": 30
+   },
+   "unloaded": {
+    "n": 2,
+    "pct": 20
    },
    "delivered": {
     "n": 1,

@@ -16,6 +16,10 @@ data class Box(
     val destinationSpaceId: String?,
     val printedAt: Instant?,
     val provenance: Provenance,
+    val stagingLocation: String = "",
+    val destinationLocation: String = "",
+    val boxIconBase64: String? = null,
+    val hasContentsPhoto: Boolean = false,
 ) {
     val formattedShortCode: String
         get() = Codes.formatShortCode(shortCode)
@@ -35,5 +39,9 @@ data class Box(
         const val MAX_ITEMS_COUNT = 100
         const val MAX_ITEM_LENGTH = 120
         const val MAX_NOTES_LENGTH = 500
+        const val MAX_LOCATION_LENGTH = 80
+        const val MAX_ICON_BASE64_LENGTH = 40_000
+        const val MAX_CONTENTS_PHOTO_BASE64_LENGTH = 350_000
+        const val CONTENTS_PHOTO_DOC_ID = "contents"
     }
 }

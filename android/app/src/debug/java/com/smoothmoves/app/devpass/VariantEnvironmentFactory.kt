@@ -55,6 +55,7 @@ import com.smoothmoves.app.domain.model.Task
 import com.smoothmoves.app.domain.model.TaskPriority
 import com.smoothmoves.app.domain.model.TaskStatus
 import com.smoothmoves.app.domain.rules.BoxStatus
+import com.smoothmoves.app.domain.rules.CalculatedCategoryAllocation
 import com.smoothmoves.app.domain.rules.TaskDueUpdate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -120,8 +121,16 @@ internal object VariantEnvironmentFactory {
                 email: String,
                 password: String,
             ): AppResult<AuthUser, AuthError> {
+                val hadMovesInSandbox = sandbox.isActive || sandbox.hasAnyMoves
                 sandbox.deactivate()
-                return base.authRepository.createAccountWithEmail(displayName, email, password)
+                val realRes = base.authRepository.createAccountWithEmail(displayName, email, password)
+                if (realRes is AppResult.Failure &&
+                    hadMovesInSandbox &&
+                    (realRes.error == AuthError.OFFLINE || realRes.error == AuthError.UNKNOWN || realRes.error == AuthError.NOT_CONFIGURED)
+                ) {
+                    return AppResult.Success(sandbox.signInSandboxAccount(displayName, email))
+                }
+                return realRes
             }
 
             override suspend fun signInWithGoogleIdToken(idToken: String): AppResult<AuthUser, AuthError> {
@@ -163,8 +172,18 @@ internal object VariantEnvironmentFactory {
             override suspend fun inspectJoinCode(normalisedCode: String): AppResult<InspectedJoinCode, FunctionError> =
                 if (sandbox.isActive) sandbox.inspectJoinCode(normalisedCode) else base.functionsClient.inspectJoinCode(normalisedCode)
 
-            override suspend fun joinMove(normalisedCode: String, rosterId: String?): AppResult<String, FunctionError> =
-                if (sandbox.isActive) sandbox.joinMove(normalisedCode, rosterId) else base.functionsClient.joinMove(normalisedCode, rosterId)
+            override suspend fun joinMove(
+                normalisedCode: String,
+                rosterId: String?,
+                joinAsNewMember: Boolean,
+                memberName: String?,
+                memberInitials: String?,
+            ): AppResult<String, FunctionError> =
+                if (sandbox.isActive) {
+                    sandbox.joinMove(normalisedCode, rosterId, joinAsNewMember, memberName, memberInitials)
+                } else {
+                    base.functionsClient.joinMove(normalisedCode, rosterId, joinAsNewMember, memberName, memberInitials)
+                }
 
             override suspend fun rotateJoinCode(moveId: String, codeType: JoinCodeType): AppResult<String, FunctionError> =
                 if (sandbox.isActive) sandbox.rotateJoinCode(moveId, codeType) else base.functionsClient.rotateJoinCode(moveId, codeType)
@@ -319,6 +338,27 @@ internal object VariantEnvironmentFactory {
                 sandbox.isActiveFlow.flatMapLatest { active ->
                     if (active) sandbox.observeBoxActivity(moveId, boxId) else base.boxRepository.observeBoxActivity(moveId, boxId)
                 }
+
+            override fun observeBoxContentsPhoto(moveId: String, boxId: String): Flow<String?> =
+                sandbox.isActiveFlow.flatMapLatest { active ->
+                    if (active) sandbox.observeBoxContentsPhoto(moveId, boxId) else base.boxRepository.observeBoxContentsPhoto(moveId, boxId)
+                }
+
+            override fun saveBoxContentsPhoto(moveId: String, boxId: String, imageBase64: String, actorUid: String) {
+                if (sandbox.isActive) {
+                    sandbox.saveBoxContentsPhoto(moveId, boxId, imageBase64, actorUid)
+                } else {
+                    base.boxRepository.saveBoxContentsPhoto(moveId, boxId, imageBase64, actorUid)
+                }
+            }
+
+            override fun deleteBoxContentsPhoto(moveId: String, boxId: String, actorUid: String) {
+                if (sandbox.isActive) {
+                    sandbox.deleteBoxContentsPhoto(moveId, boxId, actorUid)
+                } else {
+                    base.boxRepository.deleteBoxContentsPhoto(moveId, boxId, actorUid)
+                }
+            }
 
             override fun createBox(
                 moveId: String,
@@ -494,6 +534,20 @@ internal object VariantEnvironmentFactory {
 
             override fun recreateExpense(moveId: String, expense: Expense, actorUid: String) {
                 if (sandbox.isActive) sandbox.recreateExpense(moveId, expense, actorUid) else base.budgetRepository.recreateExpense(moveId, expense, actorUid)
+            }
+
+            override fun applyBudgetPresetBatch(
+                moveId: String,
+                budgetTotalMinor: Long,
+                allocations: List<CalculatedCategoryAllocation>,
+                existingCategoryIds: Set<String>,
+                actorUid: String,
+            ) {
+                if (sandbox.isActive) {
+                    sandbox.applyBudgetPresetBatch(moveId, budgetTotalMinor, allocations, existingCategoryIds, actorUid)
+                } else {
+                    base.budgetRepository.applyBudgetPresetBatch(moveId, budgetTotalMinor, allocations, existingCategoryIds, actorUid)
+                }
             }
         }
 

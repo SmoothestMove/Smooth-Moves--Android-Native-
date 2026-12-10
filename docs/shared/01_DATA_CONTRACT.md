@@ -1,6 +1,6 @@
 # 01 — Data contract (canonical)
 
-The backend agent and the front-end agent both build to this file. If code and this file disagree, this file wins and the disagreement is reported. Change it only with the owner's approval, then update both sides. **Contract version: `3.1`.**
+The backend agent and the front-end agent both build to this file. If code and this file disagree, this file wins and the disagreement is reported. Change it only with the owner's approval, then update both sides. **Contract version: `3.2`.**
 
 Why each rule exists is stated in brief so it is not "simplified" away; the failure modes are listed in `03_GUARDRAILS.md`.
 
@@ -35,6 +35,7 @@ moves/{moveId}/private/join          current Member Move Code & Helper Join Code
 moves/{moveId}/people/{personId}     Members and Helpers assignable to boxes/tasks  [S2]
 moves/{moveId}/spaces/{spaceId}      rooms and areas (each with a unique icon)      [S2]
 moves/{moveId}/boxes/{boxId}         boxes (shortCode = INITIALS-NN, e.g. JK-01)    [S1, S4]
+moves/{moveId}/boxes/{boxId}/photos/{photoId}  synced compressed box contents photo [S1, S4]
 moves/{moveId}/activity/{entryId}    box status & move-date log (create-only)       [S4]
 moves/{moveId}/tasks/{taskId}        planner tasks                                  [S5]
 moves/{moveId}/categories/{catId}    budget categories (OWNER/MEMBER only)          [S6]
@@ -93,10 +94,17 @@ Two people may share a name (the UI warns; ids are unique). Members within a mov
 | `name` | string 0–80 | Empty only while `PREPARED` (an unused label). |
 | `items` | list<string> | ≤ 100 entries, each 1–120 chars. |
 | `notes` | string ≤ 500 | |
-| `status` | enum | `PREPARED`, `PACKED`, `LOADED`, `DELIVERED`, `UNPACKED` (§4). |
+| `status` | enum | `PREPARED`, `PACKED`, `LOADED`, `UNLOADED`, `DELIVERED`, `UNPACKED` (§4). |
 | `personId` | string? | → `people` id (who owns/packs it). |
 | `destinationSpaceId` | string? | → `spaces` id (which room it belongs in). |
+| `stagingLocation` | string? ≤ 80 | Free-text staging location where the box sits before truck loading. |
+| `destinationLocation` | string? ≤ 80 | Free-text destination location when the box is taken off the truck. |
+| `boxIconBase64` | string? ≤ 40,000 | Optional compressed JPEG exterior thumbnail used as the box's icon/logo across lists and detail views. |
+| `hasContentsPhoto` | bool? | Whether a synced contents photo exists in `boxes/{boxId}/photos/contents`. |
 | `printedAt` | ts? | When its label was exported. |
+
+### 3.8a `boxes/{boxId}/photos/{photoId}` (S1, S4)
+`{photoId}` is `'contents'`. Fields: `imageBase64` (string 1–350,000; compressed JPEG photo of the box's contents), plus provenance. Readable by all move participants; created/updated/deleted by `OWNER` and `MEMBER`.
 
 `HELPER` accounts may read `boxes` (for offline QR scan lookup) and update **only** `status` (plus `name` when advancing an unnamed `PREPARED` box to `PACKED`) alongside creating an `activity` entry. Creating, editing details, or deleting boxes requires `OWNER` or `MEMBER`.
 
@@ -140,11 +148,12 @@ Entries are never updated or deleted by clients. Entry ids are client UUIDs, so 
 ## 4. Box status pipeline (S4)
 
 ```
-PREPARED ──► PACKED ──► LOADED ──► DELIVERED ──► UNPACKED
- (label)    (contents)  (on truck)  (at new home)  (emptied)
+PREPARED ──► PACKED ──► LOADED ──► UNLOADED ──► DELIVERED ──► UNPACKED
+ (label)    (contents) (on truck) (off truck)  (in final room) (emptied)
 ```
 
-- Exactly these five values. (`UNKNOWN` is a UI fallback for corrupt data only.)
+- Exactly these six values. (`UNKNOWN` is a UI fallback for corrupt data only.)
+- `UNLOADED` marks boxes taken off the moving truck that are not yet placed in their final destination room (for example, set aside to access other boxes).
 - **Forward by one step** is the normal action (scan, tap, quick scan) and needs no confirmation.
 - **Jumping ahead several steps or going back** is allowed (people make mistakes) but needs an explicit confirmation and is logged with `source = TAP` (or `UNDO` for an undo).
 - **Every status change is one `WriteBatch`**: update `boxes/{id}.status` **and** create one `activity` entry. The latest entry's `toStatus` always equals the box's `status`. If they ever differ, the box is "repaired" to the latest activity entry (a rare multi-device case; the client performs the repair in a batch).
@@ -156,6 +165,7 @@ PREPARED ──► PACKED ──► LOADED ──► DELIVERED ──► UNPACKE
 |---|---|
 | Packed | status is `PACKED` or later |
 | Loaded | `LOADED` or later |
+| Unloaded | `UNLOADED` or later |
 | Delivered | `DELIVERED` or later |
 | Unpacked | `UNPACKED` |
 
@@ -216,6 +226,7 @@ The **only** source of starter tasks is `planner-template.v1.json` (in this fold
 - **State** (when `budgetTotalMinor > 0`): `OK` below 80% of the total, `WARNING` from 80% up to but not including 100%, `OVER` at 100% or more (integer maths: `spent * 100 >= total * 80`). Vectors: `test-vectors.json → budgetThresholds`.
 - A category with `plannedMinor > 0` shows over/under the same way against its own spending. The sum of planned amounts is shown against the total as information, never as a blocking error.
 - Deleting a category that has expenses is not allowed unless the user chooses to move those expenses to the Miscellaneous category (`cat-miscellaneous`) in the same batch.
+- **Budget presets (`Blank` vs. `Calculated`)**: When setting or changing `budgetTotalMinor`, the user may choose **Blank** (default categories remain or reset to `plannedMinor = 0`) or **Calculated** (`SHORT_DISTANCE` local move within ~50 miles, or `LONG_DISTANCE` cross-state move). Calculated mode distributes `budgetTotalMinor` across the 6 seeded categories using integer minor-unit arithmetic normalized to 100% from the statistical range midpoints in `budgetDesign/BudgetFormulas.png` (`SHORT_DISTANCE` weights `100, 40, 10, 20, 15, remainder 30` out of `215`; `LONG_DISTANCE` weights `150, 10, 15, 10, 10, remainder 15` out of `210` across `transportation`, `packing_supplies`, `professional_services`, `new_home_essentials`, `food_refreshments`, `miscellaneous`).
 
 ## 9. Environments
 
@@ -231,7 +242,7 @@ The **only** source of starter tasks is `planner-template.v1.json` (in this fold
 
 1. A `shortCode` never changes and always matches the pattern; `parse(format(code)) == code`.
 2. A status change always writes the box update and one activity entry together; the latest activity entry's `toStatus` equals the box's `status`.
-3. Milestone numerators are non-increasing (`Packed ≥ Loaded ≥ Delivered ≥ Unpacked`) and never exceed `planned`.
+3. Milestone numerators are non-increasing (`Packed ≥ Loaded ≥ Unloaded ≥ Delivered ≥ Unpacked`) and never exceed `planned`.
 4. Seeding a move twice yields the same document ids and counts.
 5. Changing the move date changes only `TEMPLATE`, not-done tasks; applying it twice is a no-op.
 6. Money round-trips exactly in both `1,234.50` and `1.234,50` locales; no floating point anywhere.

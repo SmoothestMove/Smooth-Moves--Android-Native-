@@ -171,6 +171,12 @@ class FakeFunctionsClient : FunctionsClient {
         private set
     var lastJoinedRosterId: String? = null
         private set
+    var lastJoinAsNewMember: Boolean = false
+        private set
+    var lastJoinedMemberName: String? = null
+        private set
+    var lastJoinedMemberInitials: String? = null
+        private set
     var lastRotatedCodeType: JoinCodeType? = null
         private set
     var lastUpdatedName: String? = null
@@ -210,9 +216,15 @@ class FakeFunctionsClient : FunctionsClient {
     override suspend fun joinMove(
         normalisedCode: String,
         rosterId: String?,
+        joinAsNewMember: Boolean,
+        memberName: String?,
+        memberInitials: String?,
     ): AppResult<String, FunctionError> {
         lastJoinedNormalisedCode = normalisedCode
         lastJoinedRosterId = rosterId
+        lastJoinAsNewMember = joinAsNewMember
+        lastJoinedMemberName = memberName
+        lastJoinedMemberInitials = memberInitials
         return joinMoveResult
     }
 

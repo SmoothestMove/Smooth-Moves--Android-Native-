@@ -442,6 +442,11 @@ private fun BoxProgressCard(
                     planned = progress.planned,
                 )
                 ProgressRow(
+                    label = stringResource(R.string.home_milestone_unloaded),
+                    milestone = progress.unloaded,
+                    planned = progress.planned,
+                )
+                ProgressRow(
                     label = stringResource(R.string.home_milestone_delivered),
                     milestone = progress.delivered,
                     planned = progress.planned,

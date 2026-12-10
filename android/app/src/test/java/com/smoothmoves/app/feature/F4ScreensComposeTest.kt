@@ -265,7 +265,7 @@ class F4ScreensComposeTest {
         assertEquals(0, composeRule.onAllNodesWithText("0%", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithText("NaN", substring = true).fetchSemanticsNodes().size)
 
-        // Populate with test-vectors.json statuses: 4 PREPARED, 3 PACKED, 2 LOADED, 1 DELIVERED
+        // Populate with test-vectors.json v3.2 statuses: 4 PREPARED, 3 PACKED, 1 LOADED, 1 UNLOADED, 1 DELIVERED
         val vectorStatuses = listOf(
             BoxStatus.PREPARED,
             BoxStatus.PREPARED,
@@ -275,7 +275,7 @@ class F4ScreensComposeTest {
             BoxStatus.PACKED,
             BoxStatus.PACKED,
             BoxStatus.LOADED,
-            BoxStatus.LOADED,
+            BoxStatus.UNLOADED,
             BoxStatus.DELIVERED,
         )
         boxRepo.boxesFlow.value = vectorStatuses.mapIndexed { idx, status ->
@@ -297,6 +297,7 @@ class F4ScreensComposeTest {
         composeRule.onNodeWithText("5 days to go").assertIsDisplayed()
         composeRule.onNodeWithText("6 / 10 (60%)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("3 / 10 (30%)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("2 / 10 (20%)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("1 / 10 (10%)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0 / 10 (0%)").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Labels ready: 4").performScrollTo().assertIsDisplayed()
@@ -319,13 +320,14 @@ class F4ScreensComposeTest {
 
         val codes120 = Codes.nextSequentialBoxCodes("JK", existingShortCodes = emptySet(), count = 120)
         assertEquals(120, codes120.toSet().size)
-        assertEquals(10, LabelSheetLayout.pageCount(codes120.size))
+        assertEquals(14, LabelSheetLayout.pageCount(codes120.size))
 
         val pages = LabelSheetLayout.planPages(codes120.size, PaperSize.LETTER)
-        assertEquals(10, pages.size)
-        assertTrue(pages.all { it.cells.size == 12 })
+        assertEquals(14, pages.size)
+        assertTrue(pages.dropLast(1).all { it.cells.size == 9 })
+        assertEquals(3, pages.last().cells.size)
 
-        // Render page 1 onto a high-DPI Canvas using LabelSheetGenerator and decode a rendered QR cell
+        // Render page 1 onto a high-DPI Canvas using LabelSheetGenerator (with Member palette border) and decode a rendered QR cell
         val scale = 3f
         val sheetBitmap = Bitmap.createBitmap(
             (PaperSize.LETTER.widthPoints * scale).toInt(),
@@ -337,6 +339,7 @@ class F4ScreensComposeTest {
             canvas = sheetCanvas,
             pagePlan = pages.first(),
             shortCodes = codes120,
+            defaultColor = ColorKey.PINK,
         )
         val firstCell = pages.first().cells.first()
         val croppedQr = Bitmap.createBitmap(
@@ -430,7 +433,7 @@ class F4ScreensComposeTest {
 
             screenIndex = 2
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("How many labels?").assertIsDisplayed()
+            composeRule.onNodeWithText("How many labels?", substring = true).assertIsDisplayed()
         }
     }
 }

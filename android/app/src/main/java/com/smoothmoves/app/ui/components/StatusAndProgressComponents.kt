@@ -38,6 +38,7 @@ fun boxStatusLabelRes(status: BoxStatus): Int = when (status) {
     BoxStatus.PREPARED -> R.string.status_prepared
     BoxStatus.PACKED -> R.string.status_packed
     BoxStatus.LOADED -> R.string.status_loaded
+    BoxStatus.UNLOADED -> R.string.status_unloaded
     BoxStatus.DELIVERED -> R.string.status_delivered
     BoxStatus.UNPACKED -> R.string.status_unpacked
     BoxStatus.UNKNOWN -> R.string.status_unknown
@@ -48,6 +49,7 @@ fun boxStatusIconRes(status: BoxStatus): Int = when (status) {
     BoxStatus.PREPARED -> SmoothMovesIcons.Label
     BoxStatus.PACKED -> SmoothMovesIcons.Box
     BoxStatus.LOADED -> SmoothMovesIcons.Truck
+    BoxStatus.UNLOADED -> SmoothMovesIcons.Unloaded
     BoxStatus.DELIVERED -> SmoothMovesIcons.Home
     BoxStatus.UNPACKED -> SmoothMovesIcons.CheckCircle
     BoxStatus.UNKNOWN -> SmoothMovesIcons.Warning
@@ -60,6 +62,7 @@ fun statusColorPairFor(status: BoxStatus): StatusColorPair {
         BoxStatus.PREPARED -> ramp.prepared
         BoxStatus.PACKED -> ramp.packed
         BoxStatus.LOADED -> ramp.loaded
+        BoxStatus.UNLOADED -> ramp.unloaded
         BoxStatus.DELIVERED -> ramp.delivered
         BoxStatus.UNPACKED -> ramp.unpacked
         BoxStatus.UNKNOWN -> ramp.unknown

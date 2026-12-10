@@ -18,6 +18,7 @@ data class StatusColorRamp(
     val prepared: StatusColorPair,
     val packed: StatusColorPair,
     val loaded: StatusColorPair,
+    val unloaded: StatusColorPair,
     val delivered: StatusColorPair,
     val unpacked: StatusColorPair,
     val unknown: StatusColorPair,
@@ -26,6 +27,7 @@ data class StatusColorRamp(
         prepared,
         packed,
         loaded,
+        unloaded,
         delivered,
         unpacked,
     )
@@ -44,6 +46,10 @@ internal val LightStatusColors = StatusColorRamp(
     loaded = StatusColorPair(
         container = Color(0xFFA9C3FF),
         content = Color(0xFF0A1F4D),
+    ),
+    unloaded = StatusColorPair(
+        container = Color(0xFF8CAEFF),
+        content = Color(0xFF05163F),
     ),
     delivered = StatusColorPair(
         container = Color(0xFF6F95F0),
@@ -74,6 +80,10 @@ internal val DarkStatusColors = StatusColorRamp(
         container = Color(0xFF4767C4),
         content = Color(0xFFFFFFFF),
     ),
+    unloaded = StatusColorPair(
+        container = Color(0xFF6A8BE3),
+        content = Color(0xFF000C29),
+    ),
     delivered = StatusColorPair(
         container = Color(0xFF7C9DF0),
         content = Color(0xFF05163F),
@@ -94,46 +104,55 @@ val LocalStatusColors = staticCompositionLocalOf { LightStatusColors }
 enum class PaletteSwatch(
     val fill: Color,
     val onFill: Color,
+    val argbInt: Int,
     @param:StringRes val spokenNameRes: Int,
 ) {
     BLUE(
         fill = Color(0xFF0369A1),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFF0369A1.toInt(),
         spokenNameRes = R.string.color_blue,
     ),
     RED(
         fill = Color(0xFFB91C1C),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFFB91C1C.toInt(),
         spokenNameRes = R.string.color_red,
     ),
     GREEN(
         fill = Color(0xFF15803D),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFF15803D.toInt(),
         spokenNameRes = R.string.color_green,
     ),
     PURPLE(
         fill = Color(0xFF7E22CE),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFF7E22CE.toInt(),
         spokenNameRes = R.string.color_purple,
     ),
     ORANGE(
         fill = Color(0xFFC2410C),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFFC2410C.toInt(),
         spokenNameRes = R.string.color_orange,
     ),
     TEAL(
         fill = Color(0xFF0F766E),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFF0F766E.toInt(),
         spokenNameRes = R.string.color_teal,
     ),
     PINK(
         fill = Color(0xFFBE185D),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFFBE185D.toInt(),
         spokenNameRes = R.string.color_pink,
     ),
     SLATE(
         fill = Color(0xFF475569),
         onFill = Color(0xFFFFFFFF),
+        argbInt = 0xFF475569.toInt(),
         spokenNameRes = R.string.color_slate,
     ),
     ;

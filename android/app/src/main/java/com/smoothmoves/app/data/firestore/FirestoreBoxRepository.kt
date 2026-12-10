@@ -69,6 +69,68 @@ class FirestoreBoxRepository(
             mapper = FirestoreMappers::toActivityEntry,
         )
 
+    override fun observeBoxContentsPhoto(moveId: String, boxId: String): Flow<String?> =
+        FirestoreListenerHelpers.observeMoveDocument(
+            provider = provider,
+            metadataSink = metadataSink,
+            appScope = appScope,
+            moveId = moveId,
+            sourceKey = "box_photo_$boxId",
+            docBuilder = { db ->
+                db.collection("moves").document(moveId)
+                    .collection("boxes").document(boxId)
+                    .collection("photos").document(Box.CONTENTS_PHOTO_DOC_ID)
+            },
+            mapper = { doc -> doc.getString("imageBase64") },
+        )
+
+    override fun saveBoxContentsPhoto(
+        moveId: String,
+        boxId: String,
+        imageBase64: String,
+        actorUid: String,
+    ) {
+        if (imageBase64.isBlank()) return
+        val db = provider.dbOrNull() ?: return
+        val boxRef = db.collection("moves").document(moveId).collection("boxes").document(boxId)
+        val photoRef = boxRef.collection("photos").document(Box.CONTENTS_PHOTO_DOC_ID)
+
+        val photoDoc = HashMap<String, Any?>(provenanceOnCreate(actorUid)).apply {
+            put("imageBase64", imageBase64)
+        }
+        val boxFields = HashMap<String, Any?>(provenanceOnUpdate(actorUid)).apply {
+            put("hasContentsPhoto", true)
+        }
+
+        val batch = db.batch()
+        batch.set(photoRef, photoDoc)
+        batch.update(boxRef, boxFields)
+        with(provider) {
+            batch.commit().reportWriteFailure("saveBoxContentsPhoto")
+        }
+    }
+
+    override fun deleteBoxContentsPhoto(
+        moveId: String,
+        boxId: String,
+        actorUid: String,
+    ) {
+        val db = provider.dbOrNull() ?: return
+        val boxRef = db.collection("moves").document(moveId).collection("boxes").document(boxId)
+        val photoRef = boxRef.collection("photos").document(Box.CONTENTS_PHOTO_DOC_ID)
+
+        val boxFields = HashMap<String, Any?>(provenanceOnUpdate(actorUid)).apply {
+            put("hasContentsPhoto", false)
+        }
+
+        val batch = db.batch()
+        batch.delete(photoRef)
+        batch.update(boxRef, boxFields)
+        with(provider) {
+            batch.commit().reportWriteFailure("deleteBoxContentsPhoto")
+        }
+    }
+
     override fun createBox(
         moveId: String,
         boxId: String,
@@ -166,6 +228,10 @@ class FirestoreBoxRepository(
             updates.notes?.let { put("notes", it) }
             if (updates.updatePersonId) put("personId", updates.personId)
             if (updates.updateDestinationSpaceId) put("destinationSpaceId", updates.destinationSpaceId)
+            updates.stagingLocation?.let { put("stagingLocation", it.trim().take(Box.MAX_LOCATION_LENGTH)) }
+            updates.destinationLocation?.let { put("destinationLocation", it.trim().take(Box.MAX_LOCATION_LENGTH)) }
+            if (updates.updateBoxIcon) put("boxIconBase64", updates.boxIconBase64)
+            updates.hasContentsPhoto?.let { put("hasContentsPhoto", it) }
             updates.shortCodeReplacement?.let { put("shortCode", it) }
         }
         with(provider) {
@@ -337,6 +403,10 @@ class FirestoreBoxRepository(
             )
             put("personId", box.personId)
             put("destinationSpaceId", box.destinationSpaceId)
+            if (box.stagingLocation.isNotEmpty()) put("stagingLocation", box.stagingLocation)
+            if (box.destinationLocation.isNotEmpty()) put("destinationLocation", box.destinationLocation)
+            if (!box.boxIconBase64.isNullOrEmpty()) put("boxIconBase64", box.boxIconBase64)
+            if (box.hasContentsPhoto) put("hasContentsPhoto", true)
             put("printedAt", box.printedAt?.let { Timestamp(it.epochSecond, it.nano) })
         }
 

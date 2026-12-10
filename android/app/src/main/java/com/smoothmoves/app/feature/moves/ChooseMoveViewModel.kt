@@ -40,7 +40,22 @@ data class PendingRosterClaim(
     val normalisedCode: String,
     val moveName: String,
     val options: List<UnclaimedRosterOption>,
-)
+    val takenMemberInitials: List<String> = emptyList(),
+    val suggestedInitials: String? = null,
+    val newMemberName: String = "",
+    val newMemberInitials: String = "",
+    @param:StringRes val newMemberErrorRes: Int? = null,
+) {
+    val orderedOptions: List<UnclaimedRosterOption>
+        get() {
+            val cleanSuggested = suggestedInitials?.trim()?.uppercase(Locale.ROOT)
+            if (cleanSuggested.isNullOrEmpty()) return options
+            val (matching, others) = options.partition {
+                it.initials.equals(cleanSuggested, ignoreCase = true)
+            }
+            return matching + others
+        }
+}
 
 data class ChooseMoveUiState(
     val moves: List<MoveSummaryItem> = emptyList(),
@@ -65,6 +80,7 @@ class ChooseMoveViewModel(
     private val onSelectMove: suspend (String) -> Unit,
     private val onSignOut: suspend () -> Unit,
     private val creatorInitialsProvider: () -> String? = { null },
+    private val creatorNameProvider: () -> String? = { null },
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -234,6 +250,32 @@ class ChooseMoveViewModel(
         draft.update { it.copy(pendingRosterClaim = null) }
     }
 
+    fun onClaimNewMemberNameChange(value: String) {
+        val capped = value.take(60)
+        draft.update { current ->
+            val claim = current.pendingRosterClaim ?: return@update current
+            current.copy(
+                pendingRosterClaim = claim.copy(
+                    newMemberName = capped,
+                    newMemberErrorRes = null,
+                ),
+            )
+        }
+    }
+
+    fun onClaimNewMemberInitialsChange(value: String) {
+        val cleaned = value.uppercase(Locale.ROOT).filter { it in 'A'..'Z' }.take(Codes.MAX_INITIALS_LENGTH)
+        draft.update { current ->
+            val claim = current.pendingRosterClaim ?: return@update current
+            current.copy(
+                pendingRosterClaim = claim.copy(
+                    newMemberInitials = cleaned,
+                    newMemberErrorRes = null,
+                ),
+            )
+        }
+    }
+
     fun openExistingMove(moveId: String) {
         if (draft.value.isSubmitting) return
         viewModelScope.launch {
@@ -321,24 +363,23 @@ class ChooseMoveViewModel(
                     }
                     when (info.codeType) {
                         JoinCodeType.MEMBER_ROSTER -> {
-                            if (info.unclaimedRoster.isEmpty()) {
-                                draft.update {
-                                    it.copy(
-                                        isSubmitting = false,
-                                        bannerErrorRes = R.string.error_roster_no_unclaimed,
-                                    )
-                                }
-                            } else {
-                                draft.update {
-                                    it.copy(
-                                        isSubmitting = false,
-                                        pendingRosterClaim = PendingRosterClaim(
-                                            normalisedCode = normalised,
-                                            moveName = info.moveName,
-                                            options = info.unclaimedRoster,
-                                        ),
-                                    )
-                                }
+                            val defaultName = creatorNameProvider()?.trim().orEmpty()
+                            val defaultInit = creatorInitialsProvider()?.let(Codes::normaliseInitials)
+                                ?: defaultName.takeIf { it.isNotEmpty() }?.let { Codes.deriveInitials(it) }
+                                ?: ""
+                            draft.update {
+                                it.copy(
+                                    isSubmitting = false,
+                                    pendingRosterClaim = PendingRosterClaim(
+                                        normalisedCode = normalised,
+                                        moveName = info.moveName,
+                                        options = info.unclaimedRoster,
+                                        takenMemberInitials = info.takenMemberInitials,
+                                        suggestedInitials = defaultInit,
+                                        newMemberName = defaultName,
+                                        newMemberInitials = defaultInit,
+                                    ),
+                                )
                             }
                         }
                         JoinCodeType.HELPER -> {
@@ -363,27 +404,91 @@ class ChooseMoveViewModel(
     fun claimRosterMember(rosterId: String) {
         val claim = draft.value.pendingRosterClaim ?: return
         if (draft.value.isSubmitting) return
-        draft.update { it.copy(isSubmitting = true, pendingRosterClaim = null, bannerErrorRes = null) }
+        draft.update { it.copy(isSubmitting = true, bannerErrorRes = null) }
         viewModelScope.launch {
             completeJoinMoveCall(claim.normalisedCode, rosterId = rosterId)
         }
     }
 
-    private suspend fun completeJoinMoveCall(normalised: String, rosterId: String?) {
-        when (val res = functionsClient.joinMove(normalised, rosterId = rosterId)) {
+    fun confirmJoinAsNewMember() {
+        val claim = draft.value.pendingRosterClaim ?: return
+        if (draft.value.isSubmitting) return
+        val cleanName = claim.newMemberName.trim()
+        if (cleanName.length !in 1..60) {
+            draft.update {
+                it.copy(pendingRosterClaim = claim.copy(newMemberErrorRes = R.string.error_name_required))
+            }
+            return
+        }
+        val cleanInit = Codes.normaliseInitials(
+            claim.newMemberInitials.ifBlank { Codes.deriveInitials(cleanName) },
+        )
+        if (cleanInit == null) {
+            draft.update {
+                it.copy(pendingRosterClaim = claim.copy(newMemberErrorRes = R.string.error_initials_letters_only))
+            }
+            return
+        }
+        if (claim.takenMemberInitials.any { it.equals(cleanInit, ignoreCase = true) }) {
+            draft.update {
+                it.copy(pendingRosterClaim = claim.copy(newMemberErrorRes = R.string.error_member_initials_taken))
+            }
+            return
+        }
+
+        draft.update { it.copy(isSubmitting = true, bannerErrorRes = null) }
+        viewModelScope.launch {
+            completeJoinMoveCall(
+                normalised = claim.normalisedCode,
+                rosterId = null,
+                joinAsNewMember = true,
+                memberName = cleanName,
+                memberInitials = cleanInit,
+            )
+        }
+    }
+
+    private suspend fun completeJoinMoveCall(
+        normalised: String,
+        rosterId: String?,
+        joinAsNewMember: Boolean = false,
+        memberName: String? = null,
+        memberInitials: String? = null,
+    ) {
+        when (
+            val res = functionsClient.joinMove(
+                normalisedCode = normalised,
+                rosterId = rosterId,
+                joinAsNewMember = joinAsNewMember,
+                memberName = memberName,
+                memberInitials = memberInitials,
+            )
+        ) {
             is AppResult.Success -> {
                 savedStateHandle[KEY_JOIN_CODE] = ""
                 draft.update { it.copy(isSubmitting = false, joinCodeInput = "", pendingRosterClaim = null) }
                 onSelectMove(res.value)
             }
             is AppResult.Failure -> {
-                val isCodeError = res.error == FunctionError.INVALID_OR_EXPIRED_CODE
-                draft.update {
-                    it.copy(
-                        isSubmitting = false,
-                        joinCodeErrorRes = if (isCodeError) R.string.error_join_code_invalid else null,
-                        bannerErrorRes = if (!isCodeError) mapFunctionErrorToRes(res.error) else null,
-                    )
+                if (res.error == FunctionError.ALREADY_EXISTS && draft.value.pendingRosterClaim != null) {
+                    draft.update { current ->
+                        current.copy(
+                            isSubmitting = false,
+                            pendingRosterClaim = current.pendingRosterClaim?.copy(
+                                newMemberErrorRes = R.string.error_member_initials_taken,
+                            ),
+                        )
+                    }
+                } else {
+                    val isCodeError = res.error == FunctionError.INVALID_OR_EXPIRED_CODE
+                    draft.update {
+                        it.copy(
+                            isSubmitting = false,
+                            pendingRosterClaim = null,
+                            joinCodeErrorRes = if (isCodeError) R.string.error_join_code_invalid else null,
+                            bannerErrorRes = if (!isCodeError) mapFunctionErrorToRes(res.error) else null,
+                        )
+                    }
                 }
             }
         }
@@ -432,9 +537,9 @@ class ChooseMoveViewModel(
             FunctionError.MOVE_FULL_OR_PRECONDITION -> R.string.error_move_full
             FunctionError.OWNER_CANNOT_LEAVE -> R.string.error_owner_cannot_leave
             FunctionError.REAUTH_REQUIRED -> R.string.error_auth_reauth_required
+            FunctionError.ALREADY_EXISTS -> R.string.error_member_initials_taken
             FunctionError.PERMISSION_DENIED,
             FunctionError.UNAUTHENTICATED,
-            FunctionError.ALREADY_EXISTS,
             FunctionError.NOT_CONFIGURED,
             FunctionError.UNKNOWN,
             -> R.string.error_function_generic
@@ -446,6 +551,7 @@ class ChooseMoveViewModel(
             onSelectMove: suspend (String) -> Unit,
             onSignOut: suspend () -> Unit,
             creatorInitialsProvider: () -> String? = { null },
+            creatorNameProvider: () -> String? = { null },
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -455,6 +561,7 @@ class ChooseMoveViewModel(
                     onSelectMove = onSelectMove,
                     onSignOut = onSignOut,
                     creatorInitialsProvider = creatorInitialsProvider,
+                    creatorNameProvider = creatorNameProvider,
                     savedStateHandle = extras.createSavedStateHandle(),
                 ) as T
             }

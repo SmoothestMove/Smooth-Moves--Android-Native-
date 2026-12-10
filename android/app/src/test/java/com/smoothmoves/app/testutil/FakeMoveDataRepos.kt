@@ -190,6 +190,7 @@ class FakeBoxRepository(
 ) : BoxRepository {
     val boxesFlow = MutableStateFlow(initialBoxes)
     val activityFlow = MutableStateFlow(initialActivity)
+    val contentsPhotosFlow = MutableStateFlow<Map<String, String>>(emptyMap())
     var changeBoxStatusCallCount: Int = 0
         private set
     var repairBoxStatusCallCount: Int = 0
@@ -202,6 +203,32 @@ class FakeBoxRepository(
 
     override fun observeBoxActivity(moveId: String, boxId: String): Flow<List<ActivityEntry>> =
         activityFlow.map { list -> list.filter { it.boxId == boxId } }
+
+    override fun observeBoxContentsPhoto(moveId: String, boxId: String): Flow<String?> =
+        contentsPhotosFlow.map { it[boxId] }
+
+    override fun saveBoxContentsPhoto(
+        moveId: String,
+        boxId: String,
+        imageBase64: String,
+        actorUid: String,
+    ) {
+        contentsPhotosFlow.update { it + (boxId to imageBase64) }
+        boxesFlow.update { list ->
+            list.map { if (it.id == boxId) it.copy(hasContentsPhoto = true) else it }
+        }
+    }
+
+    override fun deleteBoxContentsPhoto(
+        moveId: String,
+        boxId: String,
+        actorUid: String,
+    ) {
+        contentsPhotosFlow.update { it - boxId }
+        boxesFlow.update { list ->
+            list.map { if (it.id == boxId) it.copy(hasContentsPhoto = false) else it }
+        }
+    }
 
     override fun createBox(
         moveId: String,
@@ -271,6 +298,10 @@ class FakeBoxRepository(
                         notes = updates.notes ?: b.notes,
                         personId = if (updates.updatePersonId) updates.personId else b.personId,
                         destinationSpaceId = if (updates.updateDestinationSpaceId) updates.destinationSpaceId else b.destinationSpaceId,
+                        stagingLocation = updates.stagingLocation ?: b.stagingLocation,
+                        destinationLocation = updates.destinationLocation ?: b.destinationLocation,
+                        boxIconBase64 = if (updates.updateBoxIcon) updates.boxIconBase64 else b.boxIconBase64,
+                        hasContentsPhoto = updates.hasContentsPhoto ?: b.hasContentsPhoto,
                         shortCode = updates.shortCodeReplacement ?: b.shortCode,
                     )
                 }
@@ -332,6 +363,7 @@ class FakeBoxRepository(
 
     override fun deleteBox(moveId: String, boxId: String) {
         boxesFlow.update { list -> list.filterNot { it.id == boxId } }
+        contentsPhotosFlow.update { it - boxId }
     }
 
     override fun recreateBox(moveId: String, box: Box, actorUid: String) {
@@ -341,6 +373,7 @@ class FakeBoxRepository(
     override fun deleteBoxesBatch(moveId: String, boxIds: List<String>) {
         val idSet = boxIds.toSet()
         boxesFlow.update { list -> list.filterNot { it.id in idSet } }
+        contentsPhotosFlow.update { it - idSet }
     }
 
     override fun recreateBoxesBatch(moveId: String, boxes: List<Box>, actorUid: String) {

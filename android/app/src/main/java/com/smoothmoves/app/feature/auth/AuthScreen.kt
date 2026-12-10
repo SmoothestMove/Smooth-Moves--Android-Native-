@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smoothmoves.app.R
 import com.smoothmoves.app.data.session.GoogleSignInHelper
+import com.smoothmoves.app.feature.moves.MemberIdentityConfirmDialog
 import com.smoothmoves.app.ui.components.CenteredScreenPane
 import com.smoothmoves.app.ui.components.SectionCard
 import com.smoothmoves.app.ui.components.SemanticBanner
@@ -79,6 +80,12 @@ fun AuthRoute(
         onOpenForgotPassword = viewModel::openForgotPasswordDialog,
         onDismissForgotPassword = viewModel::dismissForgotPasswordDialog,
         onConfirmForgotPassword = viewModel::submitPasswordReset,
+        onClaimRosterMember = viewModel::claimSignupRosterMember,
+        onClaimNewMemberNameChange = viewModel::onClaimNewMemberNameChange,
+        onClaimNewMemberInitialsChange = viewModel::onClaimNewMemberInitialsChange,
+        onConfirmJoinAsNewMember = viewModel::confirmSignupJoinAsNewMember,
+        onDismissMemberClaim = viewModel::dismissPendingMemberClaim,
+        onSkipPostSignupMoveCode = viewModel::skipPostSignupMoveCode,
         onOpenPrivacyPolicy = {
             val intent = Intent(Intent.ACTION_VIEW, privacyUrl.toUri())
             runCatching { context.startActivity(intent) }
@@ -105,6 +112,12 @@ fun AuthScreen(
     onInitialsChange: (String) -> Unit = {},
     onOptionalMoveCodeChange: (String) -> Unit = {},
     onTogglePasswordVisibility: () -> Unit = {},
+    onClaimRosterMember: (String) -> Unit = {},
+    onClaimNewMemberNameChange: (String) -> Unit = {},
+    onClaimNewMemberInitialsChange: (String) -> Unit = {},
+    onConfirmJoinAsNewMember: () -> Unit = {},
+    onDismissMemberClaim: () -> Unit = {},
+    onSkipPostSignupMoveCode: () -> Unit = {},
     onDevPass: (() -> Unit)? = null,
 ) {
     val extended = SmoothMovesThemeTokens.extendedColors
@@ -142,11 +155,19 @@ fun AuthScreen(
             )
         }
 
-        AuthModeToggle(
-            selectedMode = state.mode,
-            onModeChange = onModeChange,
-            enabled = !state.isSubmitting,
-        )
+        if (!state.accountCreatedAwaitingJoin) {
+            AuthModeToggle(
+                selectedMode = state.mode,
+                onModeChange = onModeChange,
+                enabled = !state.isSubmitting,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.auth_join_code_retry_heading),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
 
         SectionCard {
             AuthFieldsSection(
@@ -187,10 +208,10 @@ fun AuthScreen(
                     .heightIn(min = SmoothMovesTargets.tier1),
                 shape = MaterialTheme.shapes.medium,
             ) {
-                val submitLabel = if (state.mode == AuthMode.SIGN_IN) {
-                    R.string.auth_submit_sign_in
-                } else {
-                    R.string.auth_submit_create
+                val submitLabel = when {
+                    state.accountCreatedAwaitingJoin -> R.string.auth_join_code_retry_submit
+                    state.mode == AuthMode.SIGN_IN -> R.string.auth_submit_sign_in
+                    else -> R.string.auth_submit_create
                 }
                 Text(
                     text = stringResource(submitLabel),
@@ -198,29 +219,9 @@ fun AuthScreen(
                 )
             }
 
-            OutlinedButton(
-                onClick = onGoogleSignIn,
-                enabled = !state.isSubmitting && state.isOnline,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SmoothMovesTargets.tier2),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Icon(
-                    painter = painterResource(SmoothMovesIcons.GoogleLogo),
-                    contentDescription = null,
-                    tint = Color.Unspecified,
-                )
-                Spacer(modifier = Modifier.width(SmoothMovesSpacing.sm))
-                Text(
-                    text = stringResource(R.string.auth_google_sign_in),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-
-            if (onDevPass != null) {
+            if (state.accountCreatedAwaitingJoin) {
                 OutlinedButton(
-                    onClick = onDevPass,
+                    onClick = onSkipPostSignupMoveCode,
                     enabled = !state.isSubmitting,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -228,9 +229,45 @@ fun AuthScreen(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(
-                        text = stringResource(R.string.action_dev_pass),
+                        text = stringResource(R.string.auth_skip_move_code_action),
                         style = MaterialTheme.typography.labelLarge,
                     )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onGoogleSignIn,
+                    enabled = !state.isSubmitting && state.isOnline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Icon(
+                        painter = painterResource(SmoothMovesIcons.GoogleLogo),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                    )
+                    Spacer(modifier = Modifier.width(SmoothMovesSpacing.sm))
+                    Text(
+                        text = stringResource(R.string.auth_google_sign_in),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+
+                if (onDevPass != null) {
+                    OutlinedButton(
+                        onClick = onDevPass,
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_dev_pass),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
 
@@ -255,6 +292,18 @@ fun AuthScreen(
             onEmailChange = onEmailChange,
             onDismiss = onDismissForgotPassword,
             onConfirm = onConfirmForgotPassword,
+        )
+    }
+
+    state.pendingMemberClaim?.let { claim ->
+        MemberIdentityConfirmDialog(
+            claim = claim,
+            isSubmitting = state.isSubmitting,
+            onClaimRosterMember = onClaimRosterMember,
+            onNewMemberNameChange = onClaimNewMemberNameChange,
+            onNewMemberInitialsChange = onClaimNewMemberInitialsChange,
+            onConfirmJoinAsNewMember = onConfirmJoinAsNewMember,
+            onDismiss = onDismissMemberClaim,
         )
     }
 }
@@ -294,6 +343,31 @@ private fun AuthFieldsSection(
     onPasswordChange: (String) -> Unit,
     onTogglePasswordVisibility: () -> Unit,
 ) {
+    if (state.accountCreatedAwaitingJoin) {
+        OutlinedTextField(
+            value = state.optionalMoveCode,
+            onValueChange = onOptionalMoveCodeChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = SmoothMovesTargets.tier2),
+            label = { Text(text = stringResource(R.string.auth_field_optional_move_code)) },
+            singleLine = true,
+            isError = state.optionalMoveCodeErrorRes != null,
+            supportingText = {
+                val err = state.optionalMoveCodeErrorRes
+                if (err != null) {
+                    Text(text = stringResource(err))
+                } else {
+                    Text(text = stringResource(R.string.auth_optional_move_code_helper))
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Done,
+            ),
+        )
+        return
+    }
     if (state.mode == AuthMode.CREATE_ACCOUNT) {
         OutlinedTextField(
             value = state.displayName,

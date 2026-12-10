@@ -322,16 +322,18 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
 
     assert.notEqual(memberCode, helperCode);
 
-    // Inspect member code -> returns unclaimed roster slot for Bob
+    // Inspect member code -> returns unclaimed roster slot for Bob and takenMemberInitials
     const inspected = await callFunction<{
       moveId: string;
       codeType: string;
       unclaimedRoster: Array<{ rosterId: string; name: string; initials: string }>;
+      takenMemberInitials: string[];
     }>("inspectJoinCode", { code: memberCode }, bob.idToken);
     assert.equal(inspected.moveId, moveId);
     assert.equal(inspected.codeType, "MEMBER_ROSTER");
     assert.equal(inspected.unclaimedRoster.length, 1);
     assert.equal(inspected.unclaimedRoster[0].initials, "BC");
+    assert.deepEqual(inspected.takenMemberInitials, ["AL", "BC"]);
 
     // Bob claims his roster slot and becomes MEMBER
     const firstJoin = await callFunction<{ moveId: string; role: string }>(
@@ -374,6 +376,26 @@ describe("Smooth Moves Callable Cloud Functions (Emulator Integration)", () => {
     const helperMemberSnap = await db.collection("moves").doc(moveId).collection("members").doc(helper.uid).get();
     assert.equal(helperMemberSnap.data()?.role, "HELPER");
     assert.equal(typeof helperMemberSnap.data()?.linkedPersonId, "string");
+
+    // Co-manager not pre-listed on roster can confirm & join as a new MEMBER via memberCode
+    const carol = await createAuthUser("Carol Member");
+    await expectCallableError(
+      callFunction(
+        "joinMove",
+        { code: memberCode, joinAsNewMember: true, memberName: "Carol Member", memberInitials: "AL" },
+        carol.idToken,
+      ),
+      "already-exists",
+    );
+    const carolJoin = await callFunction<{ moveId: string; role: string }>(
+      "joinMove",
+      { code: memberCode, joinAsNewMember: true, memberName: "Carol Member", memberInitials: "CM" },
+      carol.idToken,
+    );
+    assert.equal(carolJoin.role, "MEMBER");
+    const carolMemberSnap = await db.collection("moves").doc(moveId).collection("members").doc(carol.uid).get();
+    assert.equal(carolMemberSnap.data()?.role, "MEMBER");
+    assert.equal(carolMemberSnap.data()?.initials, "CM");
   });
 
   it("F-JOIN-03 & F-JOIN-04: expired, revoked, and unknown codes return identical not-found message; 11th failed attempt -> resource-exhausted", async () => {

@@ -50,6 +50,7 @@ import com.smoothmoves.app.R
 import com.smoothmoves.app.domain.model.Box
 import com.smoothmoves.app.domain.rules.BoxStatus
 import com.smoothmoves.app.ui.components.EmptyStateSection
+import com.smoothmoves.app.ui.components.BoxExteriorIconBadge
 import com.smoothmoves.app.ui.components.ManualCodeEntryDialog
 import com.smoothmoves.app.ui.components.PersonColorAvatar
 import com.smoothmoves.app.ui.components.PrimaryActionButton
@@ -439,9 +440,15 @@ private fun BoxListRowCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (!item.box.boxIconBase64.isNullOrBlank()) {
+                    BoxExteriorIconBadge(
+                        base64 = item.box.boxIconBase64,
+                        boxLabel = boxTitle,
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.xs),
@@ -452,6 +459,20 @@ private fun BoxListRowCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (item.box.stagingLocation.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.box_staging_summary_format, item.box.stagingLocation),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (item.box.destinationLocation.isNotBlank()) {
+                        Text(
+                            text = stringResource(R.string.box_destination_summary_format, item.box.destinationLocation),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
@@ -549,6 +570,7 @@ fun UnnamedPreparedBoxDialog(
     onNameInputChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    onOpenFullSetup: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -563,6 +585,16 @@ fun UnnamedPreparedBoxDialog(
                     singleLine = true,
                     label = { Text(text = stringResource(R.string.box_field_name)) },
                 )
+                if (onOpenFullSetup != null) {
+                    OutlinedButton(
+                        onClick = onOpenFullSetup,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                    ) {
+                        Text(text = stringResource(R.string.action_open_full_box_setup))
+                    }
+                }
             }
         },
         dismissButton = {

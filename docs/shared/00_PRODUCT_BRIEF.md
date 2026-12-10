@@ -6,8 +6,8 @@ Read this first. It assumes you know nothing about Smooth Moves.
 
 **Smooth Moves** is an Android app for people who move house **without hiring a moving company**. A household uses it to:
 
-1. **Label and track boxes.** Each box gets a printed QR label using its owner member's unique initials and sequential box number (e.g. `JK-01`, `JK-02`). Scanning a label (or typing its code) records that the box was packed, loaded onto the truck, delivered, or unpacked.
-2. **Share the work with role separation.** Co-managing household **Members** join via a dedicated Member Move Code (claiming their slot on the Member Roster), while day-of **Helpers** join via an independent Helper Join Code with access restricted to their assigned tasks/boxes and QR status scanning.
+1. **Label and track boxes.** Each box gets a printed QR label (sets of 9 in a 3×3 grid with the owner member's prominent palette colour) using its owner member's unique initials and sequential box number (e.g. `JK-01`, `JK-02`), optional exterior box icon photo, contents photo, and free-text staging and destination locations. Scanning a label (or typing its code) records that the box was packed, loaded onto the truck, unloaded off the truck, delivered to its room, or unpacked.
+2. **Share the work with role separation.** Co-managing household **Members** join via a dedicated Member Move Code (confirming their Member identity on the Roster or joining as a new Member), while day-of **Helpers** join via an independent Helper Join Code with access restricted to their assigned tasks/boxes and QR status scanning.
 3. **Follow a dated plan.** The user enters their move date once; a checklist of common moving tasks is scheduled relative to that date.
 4. **Watch spending.** A total budget, categories, and expenses, with a warning as spending approaches the budget.
 
@@ -49,12 +49,12 @@ Everything below is **in**. Section and screen detail is in `frontend/02_FEATURE
 | **S3** | **Collaboration** | Create a move with an optional Member Roster and two independent codes (Member Move Code & Helper Join Code); Owner and Members co-manage; Helpers access assigned items and QR scanning. |
 | **S4** | **Box progress** | Boxes move through a fixed status pipeline with an activity log; Dashboard shows progress, concise last-5 activity rows, and obvious Critical Event alerts (move date changes, overdue tasks). |
 | **S5** | **Move date and smart planner** | The move date is saved; the planner's tasks get due dates from it and re-date when it changes; views by phase and by date. |
-| **S6** | **Budget** | A total budget, categories, and expenses in exact money; warnings at 80% and 100%. |
+| **S6** | **Budget** | A total budget with Blank or Calculated (Short-Distance Local / Long-Distance) presets, categories, and expenses in exact money; warnings at 80% and 100%. |
 | **A** | **Accounts and settings** (supporting) | Sign in with email or Google, sign out, delete account (in the app and on a web page), see/copy/rotate the join code. |
 
 ## 5. Not in version 1 (do not build, do not show placeholders)
 
-Box photos · truck-load layout map · task reminders and push notifications · receipt photos or text recognition · data export/backup and imports from other apps · fragile/weight data on boxes · an onboarding carousel, "missions" or badges · iOS or web app · transferring move ownership · deep links or share links (typed codes are enough) · a guest mode with no account.
+Truck-load layout map · task reminders and push notifications · receipt photos or text recognition · data export/backup and imports from other apps · fragile/weight data on boxes · an onboarding carousel, "missions" or badges · iOS or web app · transferring move ownership · deep links or share links (typed codes are enough) · a guest mode with no account.
 
 If a deferred feature is wanted later it gets its own spec first. Do **not** leave buttons, settings, or screens for features that do not exist.
 

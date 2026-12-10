@@ -75,6 +75,9 @@ fun ChooseMoveRoute(
         onJoinCodeChange = viewModel::onJoinCodeChange,
         onSubmitJoin = viewModel::submitJoinMove,
         onClaimRosterMember = viewModel::claimRosterMember,
+        onClaimNewMemberNameChange = viewModel::onClaimNewMemberNameChange,
+        onClaimNewMemberInitialsChange = viewModel::onClaimNewMemberInitialsChange,
+        onConfirmJoinAsNewMember = viewModel::confirmJoinAsNewMember,
         onDismissRosterClaim = viewModel::dismissRosterClaimDialog,
         onSignOut = viewModel::signOut,
         onDevPass = onDevPass,
@@ -99,6 +102,9 @@ fun ChooseMoveScreen(
     onAddRosterMember: () -> Unit = {},
     onRemoveRosterMember: (String) -> Unit = {},
     onClaimRosterMember: (String) -> Unit = {},
+    onClaimNewMemberNameChange: (String) -> Unit = {},
+    onClaimNewMemberInitialsChange: (String) -> Unit = {},
+    onConfirmJoinAsNewMember: () -> Unit = {},
     onDismissRosterClaim: () -> Unit = {},
     onDevPass: (() -> Unit)? = null,
 ) {
@@ -220,63 +226,170 @@ fun ChooseMoveScreen(
     }
 
     state.pendingRosterClaim?.let { claim ->
-        AlertDialog(
-            onDismissRequest = onDismissRosterClaim,
-            title = { Text(text = stringResource(R.string.moves_claim_roster_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm)) {
-                    Text(
-                        text = stringResource(R.string.moves_claim_roster_body, claim.moveName),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    claim.options.forEach { option ->
-                        val colorKey = if (option.color.isStorable) option.color else ColorKey.BLUE
-                        Surface(
-                            onClick = { onClaimRosterMember(option.rosterId) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = SmoothMovesTargets.tier2)
-                                .semantics(mergeDescendants = true) {},
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(SmoothMovesSpacing.borderWidth, MaterialTheme.colorScheme.outline),
+        MemberIdentityConfirmDialog(
+            claim = claim,
+            isSubmitting = state.isSubmitting,
+            onClaimRosterMember = onClaimRosterMember,
+            onNewMemberNameChange = onClaimNewMemberNameChange,
+            onNewMemberInitialsChange = onClaimNewMemberInitialsChange,
+            onConfirmJoinAsNewMember = onConfirmJoinAsNewMember,
+            onDismiss = onDismissRosterClaim,
+        )
+    }
+}
+
+@Composable
+fun MemberIdentityConfirmDialog(
+    claim: PendingRosterClaim,
+    isSubmitting: Boolean,
+    onClaimRosterMember: (String) -> Unit,
+    onNewMemberNameChange: (String) -> Unit,
+    onNewMemberInitialsChange: (String) -> Unit,
+    onConfirmJoinAsNewMember: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.auth_confirm_member_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm)) {
+                Text(
+                    text = stringResource(R.string.auth_confirm_member_body, claim.moveName),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                claim.orderedOptions.forEach { option ->
+                    val colorKey = if (option.color.isStorable) option.color else ColorKey.BLUE
+                    val isSuggested = !claim.suggestedInitials.isNullOrBlank() &&
+                        option.initials.equals(claim.suggestedInitials, ignoreCase = true)
+                    val labelText = if (isSuggested) {
+                        stringResource(
+                            R.string.moves_roster_suggested_format,
+                            option.name,
+                            option.initials,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.moves_roster_option_format,
+                            option.name,
+                            option.initials,
+                        )
+                    }
+                    Surface(
+                        onClick = { onClaimRosterMember(option.rosterId) },
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = SmoothMovesTargets.tier2)
+                            .semantics(mergeDescendants = true) {},
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (isSuggested) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        contentColor = if (isSuggested) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        border = BorderStroke(SmoothMovesSpacing.borderWidth, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(SmoothMovesSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(SmoothMovesSpacing.md),
-                                horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                PersonColorAvatar(
-                                    initials = option.initials,
-                                    colorKey = colorKey,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.moves_roster_option_format,
-                                        option.name,
-                                        option.initials,
-                                    ),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
+                            PersonColorAvatar(
+                                initials = option.initials,
+                                colorKey = colorKey,
+                            )
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = onDismissRosterClaim,
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = SmoothMovesTargets.floor,
-                        minHeight = SmoothMovesTargets.floor,
-                    ),
-                ) {
-                    Text(text = stringResource(R.string.action_cancel))
+
+                if (claim.options.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.moves_join_as_new_member_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            },
-        )
-    }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SmoothMovesSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = claim.newMemberName,
+                        onValueChange = onNewMemberNameChange,
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                        label = { Text(text = stringResource(R.string.moves_roster_member_name)) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = claim.newMemberInitials,
+                        onValueChange = onNewMemberInitialsChange,
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .weight(0.55f)
+                            .heightIn(min = SmoothMovesTargets.tier2),
+                        label = { Text(text = stringResource(R.string.moves_roster_member_initials)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    )
+                }
+
+                claim.newMemberErrorRes?.let { errRes ->
+                    Text(
+                        text = stringResource(errRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                val displayJoinName = claim.newMemberName.trim().ifEmpty {
+                    stringResource(R.string.role_member)
+                }
+                val displayJoinInit = claim.newMemberInitials.trim().ifEmpty { "SM" }
+                Button(
+                    onClick = onConfirmJoinAsNewMember,
+                    enabled = !isSubmitting && claim.newMemberName.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SmoothMovesTargets.tier2),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.moves_join_as_new_member_button,
+                            displayJoinName,
+                            displayJoinInit,
+                        ),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+                modifier = Modifier.defaultMinSize(
+                    minWidth = SmoothMovesTargets.floor,
+                    minHeight = SmoothMovesTargets.floor,
+                ),
+            ) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable

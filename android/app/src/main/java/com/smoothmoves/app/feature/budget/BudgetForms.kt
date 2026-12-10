@@ -19,6 +19,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +41,9 @@ import com.smoothmoves.app.core.MoneyParseError
 import com.smoothmoves.app.domain.model.Category
 import com.smoothmoves.app.domain.model.ColorKey
 import com.smoothmoves.app.domain.model.Expense
+import com.smoothmoves.app.domain.rules.BudgetPresetMode
+import com.smoothmoves.app.domain.rules.CalculatedCategoryAllocation
+import com.smoothmoves.app.domain.rules.MoveDistancePreset
 import com.smoothmoves.app.ui.components.FormScaffoldDialog
 import com.smoothmoves.app.ui.components.MoneyField
 import com.smoothmoves.app.ui.components.MoveDatePickerDialog
@@ -503,6 +509,12 @@ fun SetBudgetTotalDialog(
     onClearTotal: () -> Unit,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    locale: Locale = Locale.getDefault(),
+    presetMode: BudgetPresetMode = BudgetPresetMode.BLANK,
+    distancePreset: MoveDistancePreset = MoveDistancePreset.SHORT_DISTANCE,
+    calculatedPreview: List<CalculatedCategoryAllocation> = emptyList(),
+    onPresetModeChange: (BudgetPresetMode) -> Unit = {},
+    onDistancePresetChange: (MoveDistancePreset) -> Unit = {},
 ) {
     FormScaffoldDialog(
         titleRes = R.string.budget_set_total_card_title,
@@ -518,6 +530,90 @@ fun SetBudgetTotalDialog(
             parseError = parseError,
             imeAction = ImeAction.Done,
         )
+
+        Text(
+            text = stringResource(R.string.budget_preset_heading),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            BudgetPresetMode.entries.forEachIndexed { index, mode ->
+                val labelRes = if (mode == BudgetPresetMode.BLANK) {
+                    R.string.budget_preset_blank
+                } else {
+                    R.string.budget_preset_calculated
+                }
+                SegmentedButton(
+                    selected = presetMode == mode,
+                    onClick = { onPresetModeChange(mode) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = BudgetPresetMode.entries.size),
+                    modifier = Modifier.heightIn(min = SmoothMovesTargets.tier2),
+                    label = { Text(text = stringResource(labelRes)) },
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                if (presetMode == BudgetPresetMode.BLANK) {
+                    R.string.budget_preset_blank_helper
+                } else {
+                    R.string.budget_preset_calculated_helper
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (presetMode == BudgetPresetMode.CALCULATED) {
+            Text(
+                text = stringResource(R.string.budget_distance_heading),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                MoveDistancePreset.entries.forEachIndexed { index, dist ->
+                    val labelRes = if (dist == MoveDistancePreset.SHORT_DISTANCE) {
+                        R.string.budget_distance_short
+                    } else {
+                        R.string.budget_distance_long
+                    }
+                    SegmentedButton(
+                        selected = distancePreset == dist,
+                        onClick = { onDistancePresetChange(dist) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = MoveDistancePreset.entries.size,
+                        ),
+                        modifier = Modifier.heightIn(min = SmoothMovesTargets.tier2),
+                        label = { Text(text = stringResource(labelRes)) },
+                    )
+                }
+            }
+
+            if (calculatedPreview.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.budget_calculated_preview_heading),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                calculatedPreview.forEach { alloc ->
+                    val formattedShare = Money.formatCurrency(
+                        alloc.plannedMinor,
+                        locale = locale,
+                        currencyCode = currencyCode,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.budget_calculated_row_format,
+                            alloc.spec.defaultName,
+                            alloc.minPercent,
+                            alloc.maxPercent,
+                            formattedShare,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         if (hasExistingTotal) {
             OutlinedButton(
                 onClick = onClearTotal,

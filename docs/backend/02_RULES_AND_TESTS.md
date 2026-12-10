@@ -90,7 +90,7 @@ service cloud.firestore {
 |---|---|---|
 | R-BOX-01 | Create a box whose `shortCode` does not match `^[A-Z]{1,3}-(0[1-9]|[1-9][0-9]{1,3})$` | denied |
 | R-BOX-02 | Update `shortCode` | denied |
-| R-BOX-03 | `status` outside the five values (`UNLOADED`, `Packed`, `UNKNOWN`) | denied |
+| R-BOX-03 | `status` outside the six values (`IN_TRANSIT`, `Packed`, `UNKNOWN`) | denied |
 | R-BOX-04 | `items` with 101 entries, or an entry longer than 120 | denied |
 | R-ACT-01 | Member creates an activity entry with `by == uid`, a valid `toStatus` and `source` | allowed |
 | R-ACT-02 | Update or delete an activity entry | denied |

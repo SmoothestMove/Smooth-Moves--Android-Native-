@@ -43,13 +43,14 @@ enum class LabelsMode {
 
 data class LabelsUiState(
     val mode: LabelsMode = LabelsMode.MAKE_SHEET,
-    val labelCountInput: String = "12",
-    val parsedCount: Int? = 12,
+    val labelCountInput: String = "9",
+    val parsedCount: Int? = 9,
     val pagePreviewCount: Int = 1,
     val quickAddName: String = "",
     val selectedPersonId: String? = null,
     val selectedSpaceId: String? = null,
     val resolvedInitials: String = "SM",
+    val resolvedMemberColor: ColorKey = ColorKey.BLUE,
     val nextCodePreview: String = "SM-01",
     val people: List<Person> = emptyList(),
     val spaces: List<Space> = emptyList(),
@@ -90,7 +91,7 @@ class LabelsViewModel(
             mode = savedStateHandle.get<String>(KEY_MODE)
                 ?.let { runCatching { LabelsMode.valueOf(it) }.getOrNull() }
                 ?: LabelsMode.MAKE_SHEET,
-            countInput = savedStateHandle[KEY_COUNT] ?: "12",
+            countInput = savedStateHandle[KEY_COUNT] ?: "9",
             quickAddName = savedStateHandle[KEY_QUICK_NAME] ?: "",
             selectedPersonId = savedStateHandle[KEY_PERSON],
             personExplicitlySelected = savedStateHandle.get<Boolean>(KEY_PERSON_EXPLICIT) == true,
@@ -126,6 +127,11 @@ class LabelsViewModel(
             people = people,
             members = members,
         )
+        val selectedPersonObj = effectivePersonId?.let { id -> people.firstOrNull { it.id == id } }
+        val resolvedColor = listOfNotNull(
+            selectedPersonObj?.color?.takeIf { it.isStorable },
+            linkedMe?.color?.takeIf { it.isStorable },
+        ).firstOrNull() ?: ColorKey.BLUE
         val existingCodes = boxes.map { it.shortCode }.toSet()
         val nextPreview = Codes.nextSequentialBoxCode(resolvedInitials, existingCodes)
 
@@ -138,6 +144,7 @@ class LabelsViewModel(
             selectedPersonId = effectivePersonId,
             selectedSpaceId = d.selectedSpaceId,
             resolvedInitials = resolvedInitials,
+            resolvedMemberColor = resolvedColor,
             nextCodePreview = nextPreview,
             people = people,
             spaces = spaces,
@@ -318,12 +325,17 @@ class LabelsViewModel(
             actorUid = currentUid,
         )
 
-        val shortCodes = specs.map { it.shortCode }
+        val printableLabels = specs.map {
+            PrintableBoxLabel(
+                shortCode = it.shortCode,
+                colorKey = currentState.resolvedMemberColor,
+            )
+        }
         val boxIds = specs.map { it.boxId }
         draft.update { it.copy(isGeneratingPdf = true, pdfErrorRes = null, generatedSheet = null) }
 
         viewModelScope.launch {
-            labelPdfExporter.generateAndExport(shortCodes, locale)
+            labelPdfExporter.generateAndExport(printableLabels, locale)
                 .onSuccess { sheet ->
                     boxRepository.markBoxesPrintedBatch(
                         moveId = moveId,

@@ -138,12 +138,14 @@ fun SmoothMovesAppRoot(
 
         AppSession.SignedOut -> {
             val authViewModel: AuthViewModel = viewModel(
+                key = "auth_root",
                 factory = AuthViewModel.factory(
                     authRepository = container.authRepository,
                     functionsClient = container.functionsClient,
                     networkMonitor = container.networkMonitor,
                     onSelectMove = container.sessionCoordinator::selectMove,
                     onPendingJoinCode = { pendingSignupJoinCode = it },
+                    onSetSignupJoinHold = container.sessionCoordinator::setSignupJoinHold,
                 ),
             )
             Scaffold(
@@ -179,6 +181,7 @@ fun SmoothMovesAppRoot(
                     creatorInitialsProvider = {
                         activeSession.user.initials ?: Codes.deriveInitials(activeSession.user.displayName.orEmpty())
                     },
+                    creatorNameProvider = { activeSession.user.displayName },
                 ),
             )
             LaunchedEffect(pendingSignupJoinCode) {
@@ -295,7 +298,10 @@ fun SmoothMovesAppRoot(
                             onOpenBox = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
                         ),
                     )
-                    ScanRoute(viewModel = scanVm)
+                    ScanRoute(
+                        viewModel = scanVm,
+                        onOpenBoxSetup = { boxId -> navController.navigateSingleTop(AppRoutes.boxDetail(boxId)) },
+                    )
                 },
                 planContent = {
                     val planVm: PlanViewModel = viewModel(
