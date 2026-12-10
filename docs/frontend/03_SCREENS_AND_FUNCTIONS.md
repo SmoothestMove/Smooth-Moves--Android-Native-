@@ -12,7 +12,7 @@
 ## 2. Sign in and account creation
 | Functions | Notes |
 |---|---|
-| F-AUTH-1 email + password sign-in · F-AUTH-2 Google sign-in · F-AUTH-3 create account (display name, email, password ≥ 8 chars with a strength hint) · F-AUTH-4 forgot password (neutral message) · F-AUTH-5 link to privacy policy · F-AUTH-6 inline validation (email format, password length) | States: idle, submitting (button disabled, progress), error (specific, plain words), offline ("You need a connection to sign in"). The submit button always re-enables after an outcome. Suggested layout: one screen with two modes. |
+| F-AUTH-1 email + password sign-in · F-AUTH-2 Google sign-in (with Google G logo) · F-AUTH-3 create account (display name, unique initials 1–3 chars, email, password ≥ 8 chars with show/hide toggle & strength hint, optional move code that confirms Member identity and enters the move directly without showing Create/Join Move again) · F-AUTH-4 forgot password (neutral message) · F-AUTH-5 link to privacy policy · F-AUTH-6 inline validation | States: idle, submitting (button disabled, progress), confirming member identity, error (specific, plain words), offline ("You need a connection to sign in"). |
 
 ## 3. Choose a move
 | Functions | Notes |
@@ -22,14 +22,14 @@
 ## 4. Home (dashboard)
 | Functions | Notes |
 |---|---|
-| F-HOME-1 move name + countdown ("N days to go" / "Set your move date") · F-HOME-2 milestone progress (Packed/Loaded/Delivered/Unpacked: `n/planned`, %, bar) · F-HOME-3 **Labels ready** chip + "Remove unused labels" · F-HOME-4 breakdown by person and by space (expandable) · F-HOME-5 recent activity (last 10, tappable) · F-HOME-6 budget summary card (spent/total or "Set your budget") · F-HOME-7 next tasks (overdue and next 3 due) with quick-complete · F-HOME-8 quick actions: Scan, Add box, Make labels | States: empty ("No boxes yet" with Make labels / Add box), loading ("Downloading your move…"), offline chip. Suggested layout: a vertical scroll of cards, most important (progress) first. |
+| F-HOME-1 move name + countdown ("N days to go" / "Set your move date") · F-HOME-2 milestone progress (Packed/Loaded/Unloaded/Delivered/Unpacked: `n/planned`, %, bar) · F-HOME-3 **Labels ready** chip + "Remove unused labels" · F-HOME-4 breakdown by person and by space (expandable, with unique room icons) · F-HOME-5 concise recent activity (last 5 items + pinned Critical Events for move date changes & overdue tasks) · F-HOME-6 budget summary card (Owner/Member only) · F-HOME-7 next tasks (overdue and next 3 due) with quick-complete · F-HOME-8 quick actions: Scan, Add box, Make labels | States: empty ("No boxes yet" with Make labels / Add box), loading ("Downloading your move…"), offline chip, Helper restricted view (assigned tasks/boxes + Scan only). |
 
 ## 5. Boxes
 | Screen | Required functions | States |
 |---|---|---|
-| **Boxes list** | F-BOX-1 list with name, short code, status chip (text+icon), person, space · F-BOX-2 search (name/code) · F-BOX-3 filter by status/person/space · F-BOX-4 sort (newest, name) · F-BOX-5 add a box · F-BOX-6 find by code (manual entry) · F-BOX-7 make labels (S1) · F-BOX-8 row actions: advance status, delete (Undo) | empty ("No boxes yet…"), no results, loading |
-| **Box details** | F-BXD-1 name, notes · F-BXD-2 QR (large) + formatted code + Copy · F-BXD-3 status control (advance; change with confirmation when skipping/going back) · F-BXD-4 person and space pickers (with Add new) · F-BXD-5 items list (add/edit/remove) · F-BXD-6 history (activity entries) · F-BXD-7 delete (Undo) · F-BXD-8 duplicate-code warning when applicable | not found (box deleted elsewhere → message + back), saving offline note |
-| **Add box / Make labels** | F-LAB-1 quick add (name, person, space) · F-LAB-2 choose label count (12/24/36/custom 1–120) and optional person/space · F-LAB-3 generate PDF with progress · F-LAB-4 Open and Share the PDF · F-LAB-5 preview of how many pages | generating, success, error ("Couldn't create the PDF" + retry) |
+| **Boxes list** | F-BOX-1 list with exterior icon thumbnail, name, short code, status chip (text+icon), person, space, staging/destination location · F-BOX-2 search (name/code) · F-BOX-3 filter by status/person/space · F-BOX-4 sort (newest, name) · F-BOX-5 add a box · F-BOX-6 find by code (manual entry) · F-BOX-7 make labels (S1) · F-BOX-8 row actions: advance status, delete (Undo) | empty ("No boxes yet…"), no results, loading |
+| **Box details** | F-BXD-1 name, notes, free-text staging location & destination location · F-BXD-2 QR (large) + formatted code + Copy · F-BXD-3 6-step status control (`PREPARED → PACKED → LOADED → UNLOADED → DELIVERED → UNPACKED`; advance; change with confirmation when skipping/going back) · F-BXD-4 person and space pickers (with Add new) · F-BXD-5 items list (add/edit/remove) · F-BXD-6 history (activity entries) · F-BXD-7 delete (Undo) · F-BXD-8 duplicate-code warning when applicable · F-BXD-9 capture/pick exterior box icon photo & contents photo (first-scan setup & edit) | not found (box deleted elsewhere → message + back), saving offline note |
+| **Add box / Make labels** | F-LAB-1 quick add (name, person, space) · F-LAB-2 choose label count in sets of 9 (9/18/27/custom 1–120) and Member/space · F-LAB-3 generate 3×3 Member-coloured PDF with progress · F-LAB-4 Open and Share the PDF · F-LAB-5 preview of how many pages | generating, success, error ("Couldn't create the PDF" + retry) |
 
 ## 6. Scan
 | Functions | Notes |
@@ -50,7 +50,7 @@
 ## 9. Budget
 | Screen | Required functions | States |
 |---|---|---|
-| **Budget** | F-BDG-1 total, spent, remaining · F-BDG-2 state banner (OK/WARNING/OVER) · F-BDG-3 set/change total (dismissible card) · F-BDG-4 category list with spent vs planned (bar + text) · F-BDG-5 add/edit category (shared form), delete with the "move expenses" option, Undo · F-BDG-6 expenses list grouped by date, search, category filter · F-BDG-7 add/edit expense (shared form; default date today; last-used category) · F-BDG-8 delete expense (Undo) · F-BDG-9 optional spending-by-category chart with a text alternative | no total set, no expenses, over budget |
+| **Budget** | F-BDG-1 total, spent, remaining · F-BDG-2 state banner (OK/WARNING/OVER) · F-BDG-3 set/change total with Blank or Calculated (Short / Long Distance) presets (dismissible card) · F-BDG-4 category list with spent vs planned (bar + text) · F-BDG-5 add/edit category (shared form), delete with the "move expenses" option, Undo · F-BDG-6 expenses list grouped by date, search, category filter · F-BDG-7 add/edit expense (shared form; default date today; last-used category) · F-BDG-8 delete expense (Undo) · F-BDG-9 optional spending-by-category chart with a text alternative | no total set, no expenses, over budget |
 
 ## 10. Move settings
 | Functions | Notes |

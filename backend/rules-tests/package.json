@@ -1,0 +1,19 @@
+{
+  "name": "smooth-moves-rules-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Firestore security rules emulator tests for Smooth Moves",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test lib/firestore.rules.test.js"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "@types/node": "20.17.19",
+    "firebase": "11.3.1",
+    "typescript": "5.7.3"
+  }
+}

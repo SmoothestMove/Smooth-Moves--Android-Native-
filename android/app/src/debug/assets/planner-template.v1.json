@@ -1,0 +1,1034 @@
+{
+ "templateVersion": 1,
+ "_note": "Starter planner content. dueOffsetDays is days relative to the move date (negative = before, 0 = move day, positive = after); null = no automatic date. 'origin' is for the owner's review only and is never stored in the database: list = from the owner's original list, adapted = reworded for this app, new = written for this app. The owner reviews all dates and wording (decision D16).",
+ "phases": [
+  {
+   "id": "get_set_up",
+   "title": "Get Set Up",
+   "order": 0,
+   "windowStartDays": null,
+   "windowEndDays": null
+  },
+  {
+   "id": "plan_purge",
+   "title": "Plan, Purge & Well-Being",
+   "order": 1,
+   "windowStartDays": -56,
+   "windowEndDays": -50
+  },
+  {
+   "id": "supplies",
+   "title": "Supplies & Equipment",
+   "order": 2,
+   "windowStartDays": -49,
+   "windowEndDays": -43
+  },
+  {
+   "id": "logistics",
+   "title": "Logistics & Records",
+   "order": 3,
+   "windowStartDays": -42,
+   "windowEndDays": -36
+  },
+  {
+   "id": "packing",
+   "title": "Packing",
+   "order": 4,
+   "windowStartDays": -35,
+   "windowEndDays": -29
+  },
+  {
+   "id": "admin",
+   "title": "Admin & Appointments",
+   "order": 5,
+   "windowStartDays": -28,
+   "windowEndDays": -22
+  },
+  {
+   "id": "confirmations",
+   "title": "Confirmations & Final Prep",
+   "order": 6,
+   "windowStartDays": -21,
+   "windowEndDays": -14
+  },
+  {
+   "id": "home_stretch",
+   "title": "Home Stretch",
+   "order": 7,
+   "windowStartDays": -7,
+   "windowEndDays": -3
+  },
+  {
+   "id": "day_before",
+   "title": "Day Before the Move",
+   "order": 8,
+   "windowStartDays": -1,
+   "windowEndDays": -1
+  },
+  {
+   "id": "move_day",
+   "title": "Move Day",
+   "order": 9,
+   "windowStartDays": 0,
+   "windowEndDays": 0
+  },
+  {
+   "id": "post_move",
+   "title": "Post-Move",
+   "order": 10,
+   "windowStartDays": 1,
+   "windowEndDays": 30
+  }
+ ],
+ "tasks": [
+  {
+   "key": "set-your-move-date",
+   "phaseId": "get_set_up",
+   "title": "Set Your Move Date",
+   "description": "Pick your move date so the plan can schedule your tasks",
+   "priority": "HIGH",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "new"
+  },
+  {
+   "key": "assess-your-diy-move-capacity",
+   "phaseId": "get_set_up",
+   "title": "Assess Your DIY Move Capacity",
+   "description": "Evaluate what you can handle yourself vs. what needs professional help",
+   "priority": "HIGH",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "set-your-moving-budget",
+   "phaseId": "get_set_up",
+   "title": "Set Your Moving Budget",
+   "description": "Create a comprehensive budget for all moving-related expenses",
+   "priority": "HIGH",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "adapted"
+  },
+  {
+   "key": "add-your-rooms-and-helpers",
+   "phaseId": "get_set_up",
+   "title": "Add Your Rooms and Helpers",
+   "description": "Add the rooms in both homes and the people who will help pack and carry",
+   "priority": "HIGH",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "adapted"
+  },
+  {
+   "key": "invite-your-household-and-helpers",
+   "phaseId": "get_set_up",
+   "title": "Invite Your Household and Helpers",
+   "description": "Share your move code so friends and family can see and update the move",
+   "priority": "MEDIUM",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "adapted"
+  },
+  {
+   "key": "print-labels-and-test-scanning",
+   "phaseId": "get_set_up",
+   "title": "Print Labels and Test Scanning",
+   "description": "Print a sheet of box labels and scan one to check that it works",
+   "priority": "MEDIUM",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "adapted"
+  },
+  {
+   "key": "consider-backup-plans",
+   "phaseId": "get_set_up",
+   "title": "Consider Backup Plans",
+   "description": "Develop contingency plans for potential moving day issues",
+   "priority": "MEDIUM",
+   "dueOffsetDays": null,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "address-the-emotional-side-of-moving",
+   "phaseId": "plan_purge",
+   "title": "Address the Emotional Side of Moving",
+   "description": "Prepare mentally for the move and manage stress",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -56,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "declutter-every-room",
+   "phaseId": "plan_purge",
+   "title": "Declutter Every Room",
+   "description": "Go through each room and decide what to keep, donate, or discard",
+   "priority": "CRITICAL",
+   "dueOffsetDays": -55,
+   "subtasks": [
+    "Living room",
+    "Kitchen",
+    "Bedrooms",
+    "Bathrooms",
+    "Garage/Storage"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "pay-up-bills-and-debts",
+   "phaseId": "plan_purge",
+   "title": "Pay Up Bills & Debts",
+   "description": "Settle outstanding bills and debts before moving",
+   "priority": "HIGH",
+   "dueOffsetDays": -55,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "determine-required-truck-size",
+   "phaseId": "plan_purge",
+   "title": "Determine Required Truck Size",
+   "description": "Calculate the size of moving truck needed based on your belongings",
+   "priority": "HIGH",
+   "dueOffsetDays": -54,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "research-rental-truck-companies",
+   "phaseId": "plan_purge",
+   "title": "Research Rental Truck Companies",
+   "description": "Compare different truck rental companies and their services",
+   "priority": "HIGH",
+   "dueOffsetDays": -53,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "gather-quotes-for-truck-rentals",
+   "phaseId": "plan_purge",
+   "title": "Gather Quotes for Truck Rentals",
+   "description": "Get price quotes from multiple truck rental companies",
+   "priority": "HIGH",
+   "dueOffsetDays": -53,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "outline-your-packing-strategy",
+   "phaseId": "plan_purge",
+   "title": "Outline Your Packing Strategy",
+   "description": "Plan your approach to packing different types of items",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -52,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "schedule-high-demand-appointments",
+   "phaseId": "plan_purge",
+   "title": "Schedule High-Demand Appointments",
+   "description": "Book appointments that are difficult to schedule on short notice",
+   "priority": "HIGH",
+   "dueOffsetDays": -51,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "identify-and-plan-for-non-allowable-items",
+   "phaseId": "plan_purge",
+   "title": "Identify & Plan for Non-Allowable Items",
+   "description": "Identify items that can't be moved and plan for their disposal",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -51,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "create-a-preliminary-floor-plan",
+   "phaseId": "plan_purge",
+   "title": "Create a Preliminary Floor Plan",
+   "description": "Plan the layout of furniture in your new home",
+   "priority": "LOW",
+   "dueOffsetDays": -50,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "purchase-packing-materials",
+   "phaseId": "supplies",
+   "title": "Purchase Packing Materials",
+   "description": "Buy boxes, tape, bubble wrap, and other packing supplies",
+   "priority": "HIGH",
+   "dueOffsetDays": -49,
+   "subtasks": [
+    "Moving boxes (various sizes)",
+    "Packing tape",
+    "Bubble wrap",
+    "Markers for labeling",
+    "Packing paper"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "source-free-boxes-optional",
+   "phaseId": "supplies",
+   "title": "Source Free Boxes (Optional)",
+   "description": "Find free boxes from local stores, friends, or online marketplaces",
+   "priority": "LOW",
+   "dueOffsetDays": -48,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "rent-or-buy-moving-equipment",
+   "phaseId": "supplies",
+   "title": "Rent or Buy Moving Equipment",
+   "description": "Secure dollies, straps, and other moving equipment",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -47,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "prep-your-packing-stations",
+   "phaseId": "supplies",
+   "title": "Prep Your Packing Stations",
+   "description": "Set up designated areas for packing different types of items",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -45,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "begin-selling-and-donating-items",
+   "phaseId": "supplies",
+   "title": "Begin Selling & Donating Items",
+   "description": "Start selling or donating items you've decided not to move",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -44,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "be-charitable",
+   "phaseId": "supplies",
+   "title": "Be Charitable",
+   "description": "Donate items to local charities and get donation receipts",
+   "priority": "LOW",
+   "dueOffsetDays": -43,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "reserve-your-moving-truck",
+   "phaseId": "logistics",
+   "title": "Reserve Your Moving Truck",
+   "description": "Book your moving truck rental for the move date",
+   "priority": "CRITICAL",
+   "dueOffsetDays": -42,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "back-up-digital-files",
+   "phaseId": "logistics",
+   "title": "Back Up Digital Files",
+   "description": "Create backups of important digital files and documents",
+   "priority": "HIGH",
+   "dueOffsetDays": -41,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "organize-vital-documents",
+   "phaseId": "logistics",
+   "title": "Organize Vital Documents",
+   "description": "Gather and organize important documents for easy access",
+   "priority": "HIGH",
+   "dueOffsetDays": -40,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "apply-for-parking-permits",
+   "phaseId": "logistics",
+   "title": "Apply for Parking Permits",
+   "description": "Get necessary parking permits for moving day",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -40,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "reserve-elevators-and-loading-docks",
+   "phaseId": "logistics",
+   "title": "Reserve Elevators & Loading Docks",
+   "description": "Book elevator and loading dock access for both locations",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -39,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "obtain-medical-and-prescription-records",
+   "phaseId": "logistics",
+   "title": "Obtain Medical & Prescription Records",
+   "description": "Get copies of medical records and prescription information",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -38,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "transfer-school-records",
+   "phaseId": "logistics",
+   "title": "Transfer School Records",
+   "description": "Arrange for school records to be transferred to new schools",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -38,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "notify-landlord-and-review-lease",
+   "phaseId": "logistics",
+   "title": "Notify Landlord & Review Lease",
+   "description": "Give proper notice to landlord and review lease requirements",
+   "priority": "CRITICAL",
+   "dueOffsetDays": -37,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "finalize-pet-logistics",
+   "phaseId": "logistics",
+   "title": "Finalize Pet Logistics",
+   "description": "Plan transportation and care arrangements for pets",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -36,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "begin-packing-non-essential-areas",
+   "phaseId": "packing",
+   "title": "Begin Packing Non-Essential Areas",
+   "description": "Start packing items you won't need in the coming weeks",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -35,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "label-and-inventory-every-box",
+   "phaseId": "packing",
+   "title": "Label & Inventory Every Box",
+   "description": "Create a detailed inventory system for all packed boxes",
+   "priority": "HIGH",
+   "dueOffsetDays": -34,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "disassemble-large-furniture",
+   "phaseId": "packing",
+   "title": "Disassemble Large Furniture",
+   "description": "Take apart furniture that needs to be disassembled for moving",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -32,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "prepare-your-specialty-item-strategy",
+   "phaseId": "packing",
+   "title": "Prepare Your Specialty Item Strategy",
+   "description": "Plan how to pack and move valuable or fragile items",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -30,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "use-up-perishable-items",
+   "phaseId": "packing",
+   "title": "Use Up Perishable Items",
+   "description": "Consume or dispose of perishable food and household items",
+   "priority": "LOW",
+   "dueOffsetDays": -29,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "file-a-change-of-address-with-usps",
+   "phaseId": "admin",
+   "title": "File a Change of Address with USPS",
+   "description": "Submit change of address form with postal service",
+   "priority": "CRITICAL",
+   "dueOffsetDays": -28,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "update-your-address-with-key-institutions",
+   "phaseId": "admin",
+   "title": "Update Your Address with Key Institutions",
+   "description": "Notify banks, insurance, employers, and other important institutions",
+   "priority": "HIGH",
+   "dueOffsetDays": -27,
+   "subtasks": [
+    "Bank and credit cards",
+    "Insurance companies",
+    "Employer/HR department",
+    "IRS and state tax agencies",
+    "Subscription services"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "transfer-or-cancel-memberships",
+   "phaseId": "admin",
+   "title": "Transfer or Cancel Memberships",
+   "description": "Handle gym, club, and other membership transfers or cancellations",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -26,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "schedule-utility-services",
+   "phaseId": "admin",
+   "title": "Schedule Utility Services",
+   "description": "Arrange for utilities to be connected at your new home",
+   "priority": "CRITICAL",
+   "dueOffsetDays": -25,
+   "subtasks": [
+    "Electricity",
+    "Gas",
+    "Water/Sewer",
+    "Internet/Cable",
+    "Trash/Recycling"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "return-all-borrowed-items",
+   "phaseId": "admin",
+   "title": "Return All Borrowed Items",
+   "description": "Return items borrowed from friends, family, or libraries",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -25,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "arrange-childcare-and-pet-care-for-move-day",
+   "phaseId": "admin",
+   "title": "Arrange Childcare & Pet Care for Move Day",
+   "description": "Organize care for children and pets during the move",
+   "priority": "HIGH",
+   "dueOffsetDays": -24,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "schedule-move-out-repairs-and-cleaning",
+   "phaseId": "admin",
+   "title": "Schedule Move-Out Repairs & Cleaning",
+   "description": "Arrange for any needed repairs and professional cleaning",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -23,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "plan-your-farewells",
+   "phaseId": "admin",
+   "title": "Plan Your Farewells",
+   "description": "Organize goodbye gatherings with friends and neighbors",
+   "priority": "LOW",
+   "dueOffsetDays": -22,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "confirm-all-reservations",
+   "phaseId": "confirmations",
+   "title": "Confirm All Reservations",
+   "description": "Double-check all bookings and reservations for move day",
+   "priority": "HIGH",
+   "dueOffsetDays": -21,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "measure-critical-pathways",
+   "phaseId": "confirmations",
+   "title": "Measure Critical Pathways",
+   "description": "Measure doorways, hallways, and stairs at both locations",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -20,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "finalize-your-furniture-placement-plan",
+   "phaseId": "confirmations",
+   "title": "Finalize Your Furniture Placement Plan",
+   "description": "Complete the floor plan for your new home",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -19,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "dispose-of-hazardous-materials",
+   "phaseId": "confirmations",
+   "title": "Dispose of Hazardous Materials",
+   "description": "Properly dispose of paint, chemicals, and other hazardous items",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -18,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "have-your-car-serviced",
+   "phaseId": "confirmations",
+   "title": "Have Your Car Serviced",
+   "description": "Get your vehicle serviced for the move, especially for long distances",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -18,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "plan-your-travel-and-truck-route",
+   "phaseId": "confirmations",
+   "title": "Plan Your Travel & Truck Route",
+   "description": "Map out the best route and plan travel logistics",
+   "priority": "HIGH",
+   "dueOffsetDays": -17,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "pack-all-non-essential-items",
+   "phaseId": "confirmations",
+   "title": "Pack All Non-Essential Items",
+   "description": "Complete packing of all non-essential belongings",
+   "priority": "HIGH",
+   "dueOffsetDays": -16,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "pack-an-essentials-box",
+   "phaseId": "confirmations",
+   "title": "Pack an \"Essentials\" Box",
+   "description": "Pack a box with items you'll need immediately after the move",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -15,
+   "subtasks": [
+    "Toiletries and medications",
+    "Change of clothes",
+    "Phone chargers",
+    "Important documents",
+    "Snacks and water"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "secure-valuables-and-important-documents",
+   "phaseId": "confirmations",
+   "title": "Secure Valuables & Important Documents",
+   "description": "Pack valuables and documents to carry with you personally",
+   "priority": "HIGH",
+   "dueOffsetDays": -14,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "finalize-plans-with-helpers",
+   "phaseId": "home_stretch",
+   "title": "Finalize Plans with Helpers",
+   "description": "Confirm details with friends/family helping with the move",
+   "priority": "HIGH",
+   "dueOffsetDays": -7,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "pack-remaining-belongings",
+   "phaseId": "home_stretch",
+   "title": "Pack Remaining Belongings",
+   "description": "Pack all remaining items except absolute essentials",
+   "priority": "HIGH",
+   "dueOffsetDays": -6,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "remove-wall-hangings-and-patch-holes",
+   "phaseId": "home_stretch",
+   "title": "Remove Wall Hangings & Patch Holes",
+   "description": "Take down pictures and artwork, patch and touch up walls",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -4,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "deep-clean-your-home",
+   "phaseId": "home_stretch",
+   "title": "Deep Clean Your Home",
+   "description": "Thoroughly clean your current home for move-out",
+   "priority": "MEDIUM",
+   "dueOffsetDays": -3,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "final-day-preparations",
+   "phaseId": "day_before",
+   "title": "Final Day Preparations",
+   "description": "Final day preparations including defrosting refrigerator",
+   "priority": "HIGH",
+   "dueOffsetDays": -1,
+   "subtasks": [
+    "Defrost and clean refrigerator",
+    "Pack last-minute items",
+    "Load personal vehicle",
+    "Prepare cleaning supplies for move day"
+   ],
+   "origin": "adapted"
+  },
+  {
+   "key": "get-a-good-night-s-sleep-and-start-early",
+   "phaseId": "move_day",
+   "title": "Get a Good Night's Sleep & Start Early",
+   "description": "Rest well and begin move day activities early",
+   "priority": "CRITICAL",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "dress-appropriately",
+   "phaseId": "move_day",
+   "title": "Dress Appropriately",
+   "description": "Wear comfortable, practical clothing and closed-toe shoes",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "pick-up-the-truck",
+   "phaseId": "move_day",
+   "title": "Pick Up the Truck",
+   "description": "Collect the rental truck and inspect it thoroughly",
+   "priority": "CRITICAL",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "ensure-safety",
+   "phaseId": "move_day",
+   "title": "Ensure Safety",
+   "description": "Maintain safety protocols throughout the moving process",
+   "priority": "CRITICAL",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "load-the-truck-correctly",
+   "phaseId": "move_day",
+   "title": "Load the Truck Correctly",
+   "description": "Load items strategically for safe transport",
+   "priority": "CRITICAL",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "final-walkthrough-and-security-check",
+   "phaseId": "move_day",
+   "title": "Final Walkthrough & Security Check",
+   "description": "Do a final check of the property before leaving",
+   "priority": "CRITICAL",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "arrival-and-unloading",
+   "phaseId": "move_day",
+   "title": "Arrival & Unloading",
+   "description": "Safely arrive at destination and unload belongings",
+   "priority": "CRITICAL",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "post-unload",
+   "phaseId": "move_day",
+   "title": "Post-Unload",
+   "description": "Complete post-unload tasks and return rental equipment",
+   "priority": "HIGH",
+   "dueOffsetDays": 0,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "check-utilities",
+   "phaseId": "post_move",
+   "title": "Check Utilities",
+   "description": "Verify all utilities are working in your new home",
+   "priority": "HIGH",
+   "dueOffsetDays": 1,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "unpack-high-priority-rooms",
+   "phaseId": "post_move",
+   "title": "Unpack High-Priority Rooms",
+   "description": "Focus on unpacking essential rooms first",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 3,
+   "subtasks": [
+    "Kitchen essentials",
+    "Bedroom basics",
+    "Bathroom necessities"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "scan-boxes-as-you-unpack",
+   "phaseId": "post_move",
+   "title": "Scan Boxes as You Unpack",
+   "description": "Scan each box in your new home so its status changes to Unpacked",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 6,
+   "subtasks": [],
+   "origin": "adapted"
+  },
+  {
+   "key": "tend-to-pets",
+   "phaseId": "post_move",
+   "title": "Tend to Pets",
+   "description": "Help pets adjust to their new environment",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 8,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "childproof-home",
+   "phaseId": "post_move",
+   "title": "Childproof Home",
+   "description": "Install safety measures for children in the new home",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 11,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "break-down-boxes",
+   "phaseId": "post_move",
+   "title": "Break Down Boxes",
+   "description": "Flatten and organize empty boxes for disposal or storage",
+   "priority": "LOW",
+   "dueOffsetDays": 13,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "update-registrations-and-address",
+   "phaseId": "post_move",
+   "title": "Update Registrations & Address",
+   "description": "Complete address changes with government agencies",
+   "priority": "HIGH",
+   "dueOffsetDays": 16,
+   "subtasks": [
+    "Driver's license",
+    "Vehicle registration",
+    "Voter registration"
+   ],
+   "origin": "list"
+  },
+  {
+   "key": "establish-healthcare-and-schooling",
+   "phaseId": "post_move",
+   "title": "Establish Healthcare & Schooling",
+   "description": "Set up healthcare providers and school enrollment",
+   "priority": "HIGH",
+   "dueOffsetDays": 18,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "secure-new-home",
+   "phaseId": "post_move",
+   "title": "Secure New Home",
+   "description": "Install or update security measures in your new home",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 20,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "finalize-budget",
+   "phaseId": "post_move",
+   "title": "Finalize Budget",
+   "description": "Review and finalize your moving expenses and budget",
+   "priority": "MEDIUM",
+   "dueOffsetDays": 23,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "explore-and-connect",
+   "phaseId": "post_move",
+   "title": "Explore & Connect",
+   "description": "Explore your new neighborhood and connect with the community",
+   "priority": "LOW",
+   "dueOffsetDays": 25,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "throw-housewarming-party",
+   "phaseId": "post_move",
+   "title": "Throw Housewarming Party",
+   "description": "Celebrate your new home with friends and family",
+   "priority": "LOW",
+   "dueOffsetDays": 28,
+   "subtasks": [],
+   "origin": "list"
+  },
+  {
+   "key": "review-your-diy-moving-experience",
+   "phaseId": "post_move",
+   "title": "Review Your DIY Moving Experience",
+   "description": "Reflect on the moving process and document lessons learned",
+   "priority": "LOW",
+   "dueOffsetDays": 30,
+   "subtasks": [],
+   "origin": "list"
+  }
+ ],
+ "defaultCategories": [
+  {
+   "id": "cat-packing_supplies",
+   "systemKey": "packing_supplies",
+   "name": "Packing Supplies",
+   "icon": "inventory_2",
+   "plannedMinor": 0,
+   "order": 0,
+   "color": "BLUE"
+  },
+  {
+   "id": "cat-transportation",
+   "systemKey": "transportation",
+   "name": "Transportation",
+   "icon": "local_shipping",
+   "plannedMinor": 0,
+   "order": 1,
+   "color": "PURPLE"
+  },
+  {
+   "id": "cat-professional_services",
+   "systemKey": "professional_services",
+   "name": "Professional Services",
+   "icon": "work",
+   "plannedMinor": 0,
+   "order": 2,
+   "color": "PINK"
+  },
+  {
+   "id": "cat-new_home_essentials",
+   "systemKey": "new_home_essentials",
+   "name": "New Home Essentials",
+   "icon": "home",
+   "plannedMinor": 0,
+   "order": 3,
+   "color": "ORANGE"
+  },
+  {
+   "id": "cat-food_refreshments",
+   "systemKey": "food_refreshments",
+   "name": "Food & Refreshments",
+   "icon": "restaurant",
+   "plannedMinor": 0,
+   "order": 4,
+   "color": "GREEN"
+  },
+  {
+   "id": "cat-miscellaneous",
+   "systemKey": "miscellaneous",
+   "name": "Miscellaneous",
+   "icon": "more_horiz",
+   "plannedMinor": 0,
+   "order": 5,
+   "color": "SLATE"
+  }
+ ],
+ "defaultSpaces": [
+  {
+   "id": "spc-kitchen",
+   "systemKey": "kitchen",
+   "name": "Kitchen",
+   "kind": "ROOM",
+   "color": "ORANGE",
+   "icon": "kitchen"
+  },
+  {
+   "id": "spc-living_room",
+   "systemKey": "living_room",
+   "name": "Living Room",
+   "kind": "ROOM",
+   "color": "BLUE",
+   "icon": "living_room"
+  },
+  {
+   "id": "spc-bedroom",
+   "systemKey": "bedroom",
+   "name": "Bedroom",
+   "kind": "ROOM",
+   "color": "PURPLE",
+   "icon": "bedroom"
+  },
+  {
+   "id": "spc-bathroom",
+   "systemKey": "bathroom",
+   "name": "Bathroom",
+   "kind": "ROOM",
+   "color": "TEAL",
+   "icon": "bathroom"
+  },
+  {
+   "id": "spc-garage",
+   "systemKey": "garage",
+   "name": "Garage",
+   "kind": "STORAGE",
+   "color": "SLATE",
+   "icon": "garage"
+  },
+  {
+   "id": "spc-basement",
+   "systemKey": "basement",
+   "name": "Basement",
+   "kind": "STORAGE",
+   "color": "SLATE",
+   "icon": "basement"
+  }
+ ]
+}

@@ -14,7 +14,7 @@ A previous prototype of this product was reviewed and had the problems below. Yo
 ## B. Data correctness
 | # | Rule | Why | Checked by |
 |---|---|---|---|
-| G6 | **Ids are random UUIDs** (or the fixed seeded ids in the contract). Never names, initials, counters, or "next number". | Two offline phones generated the same id and one silently overwrote the other. | Unit: id generator; contract invariant 10. |
+| G6 | **Firestore document IDs are random UUIDs** (or the fixed seeded ids in the contract). Never derive a Firestore document ID from names, initials, counters, or "next number". Human-facing box codes (`JK-01`) live in `boxes/{boxId}.shortCode` using per-member unique initials. | Two offline phones generated the same document ID and one silently overwrote the other. | Unit: id generator; contract invariant 10. |
 | G7 | **Money is integer minor units.** Parse and format with the device locale. Reject ≤ 0 expenses and too many decimals. | Floating-point money drifts and locale-specific input (`1.234,50`) was misread. | `test-vectors.json → money`. |
 | G8 | **Calendar dates are `YYYY-MM-DD` strings**, one representation everywhere. **"Today" always comes from an injectable clock**, never a constant. | A hard-coded "today" froze a countdown; three date formats caused drift. | Unit tests with a fake clock. |
 | G9 | **One canonical spelling for every enum** (UPPER_SNAKE_CASE). Parsing is tolerant; writing is canonical. | `PACKED` and `Packed` coexisted, so counts read 0 and badges showed "Unknown". | Contract invariant 8; unit tests. |

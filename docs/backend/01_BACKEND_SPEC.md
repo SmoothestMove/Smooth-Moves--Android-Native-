@@ -59,21 +59,27 @@ Exactly `../shared/01_DATA_CONTRACT.md`. Backend additions: `rateLimits/{uid}` =
 ## 6. Callable functions
 All require an authenticated caller. Validate every input (type, length, pattern, enum). Errors are `HttpsError` with one of: `unauthenticated`, `invalid-argument`, `permission-denied`, `not-found`, `failed-precondition`, `resource-exhausted`, `already-exists`. Messages are safe to show and reveal nothing about other moves. Log ids and codes of errors only, never names or free text. Functions are idempotent where possible. Set the function region to the project region (D19).
 
-### 6.1 `createMove({ name, moveDate? }) → { moveId, joinCode }`
-1. Validate `name` (1–80), `moveDate` (`YYYY-MM-DD` that is a real date, or omitted).
+### 6.1 `createMove({ name, moveDate?, creatorInitials?, roster? }) → { moveId, joinCode, memberCode, helperCode }`
+1. Validate `name` (1–80), `moveDate` (`YYYY-MM-DD` that is a real date, or omitted), optional `creatorInitials` (`^[A-Z]{1,3}$`), and optional `roster` array (`≤ 9` entries of `{ name, initials, color }` with unique uppercase initials).
 2. A user may own at most 5 moves (`resource-exhausted`).
-3. Generate `moveId` (UUID v4) and a join code (§7).
-4. In **one batch**: `moves/{moveId}` (`ownerUid`, `memberCount: 1`, `currency: "USD"`, `budgetTotalMinor: null`, `templateVersion`, `schemaVersion: 3`, provenance), `members/{uid}` (`OWNER`, `displayName` from `users/{uid}` or the Auth profile, else "Me"), `users/{uid}/moveRefs/{moveId}`, `joinCodes/{code}` (expires in 30 days), `private/join`, the 80 seed tasks (§8), the 6 default categories and the 6 starter spaces (§8). About 97 operations, within the 500 limit.
-5. Return `{ moveId, joinCode }`.
+3. Generate `moveId` (UUID v4) and two distinct 10-char join codes: `memberCode` (`MEMBER_ROSTER`) and `helperCode` (`HELPER`).
+4. In **one batch**: `moves/{moveId}`, `members/{uid}` (`OWNER`, `displayName`, `initials`, `linkedPersonId`), `people/{ownerPersonId}` (`roleKind: 'MEMBER'`), each roster entry's `roster/{rosterId}` + `people/{personId}` (`roleKind: 'MEMBER'`), `users/{uid}/moveRefs/{moveId}`, both `joinCodes/{code}` docs (expire in 30 days), `private/join`, the 80 seed tasks (§8), the 6 default categories and the 6 starter spaces with unique `icon` keys (§8).
+5. Return `{ moveId, joinCode: helperCode, memberCode, helperCode }`.
 
-### 6.2 `joinMove({ code }) → { moveId }`
-1. Normalise `code` (§7). If it is malformed return `invalid-argument` without counting an attempt.
+### 6.1b `inspectJoinCode({ code }) → { moveId, moveName, codeType, unclaimedRoster, takenMemberInitials }`
+Validates and throttles `code` identically to `joinMove`. For `MEMBER_ROSTER` codes, returns the list of unclaimed `roster/{rosterId}` entries (`{ rosterId, name, initials, color }`) and `takenMemberInitials` (uppercase initials already used by active full Members or unclaimed Roster slots) so the joining co-manager can confirm which Member they are or join as a new Member.
+
+### 6.2 `joinMove({ code, rosterId?, joinAsNewMember?, memberName?, memberInitials? }) → { moveId, role }`
+1. Normalise `code` (§7). If malformed return `invalid-argument` without counting an attempt.
 2. Throttle: if `rateLimits/{uid}` shows ≥ 10 failed attempts within the last hour → `resource-exhausted`.
-3. Look up `joinCodes/{code}`. If missing, revoked, or expired: record a failed attempt and return **one generic** `not-found` ("That code is not valid or has expired") for all three.
-4. Transactionally: if the caller is already a member, succeed (idempotent); if `memberCount ≥ 10` → `failed-precondition`; otherwise create `members/{uid}` (`MEMBER`), `moveRefs`, and increment `memberCount`.
+3. Look up `joinCodes/{code}`. If missing, revoked, or expired: record a failed attempt and return **one generic** `not-found` ("That code is not valid or has expired").
+4. Transactionally: if the caller is already a participant, succeed (idempotent); if `memberCount ≥ 10` → `failed-precondition`; if `codeType == 'MEMBER_ROSTER'`, either claim the specified unclaimed `roster/{rosterId}` slot and link its `people/{personId}`, OR (when `joinAsNewMember == true`) create a new `MEMBER` `people/{personId}` with unique uppercase `memberInitials` and `memberName`, and create `members/{uid}` + `moveRefs/{moveId}` with `role = 'MEMBER'`; if `codeType == 'HELPER'`, create/link a Helper `people/{personId}` (`roleKind: 'HELPER'`) and create `members/{uid}` + `moveRefs/{moveId}` with `role = 'HELPER'`.
 
-### 6.3 `rotateJoinCode({ moveId }) → { joinCode }` (owner only)
-Mark the active code revoked, create a new one, overwrite `private/join`. The old code stops working immediately.
+### 6.3 `rotateJoinCode({ moveId, codeType? }) → { joinCode, codeType }` (owner only)
+Mark the active code for `codeType` (`HELPER` default or `MEMBER_ROSTER`) revoked, create a new one, and update `private/join` while leaving the other code type untouched.
+
+### 6.3b `manageRosterSlot({ moveId, action, rosterId?, name?, initials?, color? })` (owner only)
+Add, update, or remove an unclaimed Member Roster slot (and create/update/archive its paired `people/{personId}`). Enforces unique `initials` across all Members and Roster slots in the move.
 
 ### 6.4 `removeMember({ moveId, uid })` (owner only)
 Cannot remove the owner. Delete `members/{uid}` and `users/{uid}/moveRefs/{moveId}`, decrement `memberCount`, clear any `people.linkedUid` equal to `uid`. Data the member created stays.
@@ -84,8 +90,8 @@ The same clean-up as 6.4 for the caller. The **owner cannot leave** (`failed-pre
 ### 6.6 `deleteMove({ moveId })` (owner only)
 Recursively delete the move and all its subcollections, every `joinCodes` document for it, and every member's `moveRefs` entry. Use the Admin SDK's recursive delete **[verify]**; make it safe to call again if interrupted.
 
-### 6.7 `updateDisplayName({ name })`
-Validate (1–60); update `users/{uid}` and the caller's `displayName` in every move they belong to (the copy in `members`).
+### 6.7 `updateDisplayName({ name, initials? })`
+Validate `name` (1–60) and optional `initials` (`^[A-Z]{1,3}$`); update `users/{uid}` and the caller's `displayName` (and non-conflicting `initials`) in every move they belong to.
 
 ### 6.8 `deleteAccount() → {}` (requires a sign-in within 5 minutes, else `failed-precondition` "reauthenticate")
 Implements D14 and the store requirement for account deletion:

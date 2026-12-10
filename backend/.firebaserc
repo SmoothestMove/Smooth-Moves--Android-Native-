@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "smoothmoves-native",
+    "staging": "smooth-moves-staging",
+    "prod": "smoothmoves-native"
+  }
+}

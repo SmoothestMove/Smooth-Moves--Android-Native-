@@ -1,0 +1,668 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smooth Moves</string>
+    <string name="privacy_policy_url" translatable="false">https://smoothmoves-native.web.app/privacy</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_boxes">Boxes</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_plan">Plan</string>
+    <string name="nav_budget">Budget</string>
+
+    <!-- Screen titles -->
+    <string name="title_sign_in">Sign in</string>
+    <string name="title_choose_move">Choose a move</string>
+    <string name="title_home">Home</string>
+    <string name="title_boxes">Boxes</string>
+    <string name="title_box_details">Box details</string>
+    <string name="title_scan">Scan</string>
+    <string name="title_labels">Make labels</string>
+    <string name="title_people_spaces">People and spaces</string>
+    <string name="title_plan">Plan</string>
+    <string name="title_budget">Budget</string>
+    <string name="title_move_settings">Move settings</string>
+    <string name="title_move_members">Members</string>
+    <string name="title_account">Account</string>
+
+    <!-- Common actions and accessibility descriptions -->
+    <string name="action_navigate_up">Navigate up</string>
+    <string name="action_open_account">Account</string>
+    <string name="action_open_move_settings">Move settings</string>
+    <string name="action_open_people_spaces">People and spaces</string>
+    <string name="action_switch_move">Switch move</string>
+    <string name="action_make_labels">Make labels</string>
+    <string name="action_add_box">Add box</string>
+    <string name="action_scan_box">Scan label</string>
+    <string name="action_type_code">Type a code</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_close">Close</string>
+
+    <!-- Sync states and write feedback (F-GLB-1, F-GLB-4, G20) -->
+    <string name="sync_downloading">Downloading your move…</string>
+    <string name="sync_offline">Offline</string>
+    <string name="sync_up_to_date">Up to date</string>
+    <string name="sync_access_lost">Access removed</string>
+    <plurals name="sync_pending_changes">
+        <item quantity="one">Syncing (%d change)</item>
+        <item quantity="other">Syncing (%d changes)</item>
+    </plurals>
+    <string name="sync_detail_title">Sync status</string>
+    <string name="sync_detail_downloading">Connected. Downloading your move for the first time.</string>
+    <string name="sync_detail_offline">Offline. Changes are saved on this phone and sync automatically when online.</string>
+    <string name="sync_detail_syncing">Connected. Uploading your recent changes now.</string>
+    <string name="sync_detail_up_to_date">All changes on this phone are saved and synced.</string>
+    <string name="sync_detail_access_lost">Your access to this move ended.</string>
+
+    <string name="saved_online">Saved.</string>
+    <string name="saved_offline">Saved. Will sync when online.</string>
+    <string name="write_failed_permission">Couldn\'t save: you don\'t have permission for that change.</string>
+    <string name="write_failed_rejected">Couldn\'t save: the server rejected that change.</string>
+    <string name="write_failed_generic">Couldn\'t save that change.</string>
+
+    <!-- Access lost dialog (S3 Flow 6, G18) -->
+    <string name="access_lost_title">Move no longer available</string>
+    <string name="access_lost_body">You were removed from this move or it was deleted. Cached data for this move will be cleared.</string>
+    <string name="action_continue_to_moves">Choose a move</string>
+
+    <!-- Auth screen (F-AUTH-1..6) -->
+    <string name="auth_subtitle">Track boxes, share tasks, and stay on budget together.</string>
+    <string name="auth_mode_sign_in">Sign in</string>
+    <string name="auth_mode_create_account">Create account</string>
+    <string name="auth_field_display_name">Your name</string>
+    <string name="auth_field_email">Email address</string>
+    <string name="auth_field_password">Password</string>
+    <string name="auth_password_hint">At least 8 characters</string>
+    <string name="auth_strength_weak">Password strength: Weak (use 8+ characters)</string>
+    <string name="auth_strength_good">Password strength: Good</string>
+    <string name="auth_strength_strong">Password strength: Strong</string>
+    <string name="auth_submit_sign_in">Sign in</string>
+    <string name="auth_submit_create">Create account</string>
+    <string name="auth_google_sign_in">Continue with Google</string>
+    <string name="action_dev_pass">Dev Pass</string>
+    <string name="auth_forgot_password">Forgot password?</string>
+    <string name="auth_forgot_password_title">Reset password</string>
+    <string name="auth_forgot_password_send">Send reset email</string>
+    <string name="auth_reset_neutral_message">If an account exists for that address, a reset email was sent.</string>
+    <string name="auth_privacy_policy">Privacy policy</string>
+    <string name="auth_offline_banner">You need a connection to sign in.</string>
+
+    <string name="error_name_required">Enter your name (1 to 60 characters).</string>
+    <string name="error_email_invalid">Enter a valid email address.</string>
+    <string name="error_password_too_short">Use at least 8 characters for your password.</string>
+    <string name="error_auth_wrong_credentials">Email or password didn\'t match. Check them and try again.</string>
+    <string name="error_auth_email_in_use">An account already exists for that email. Try signing in instead.</string>
+    <string name="error_auth_too_many_requests">Too many attempts. Wait a moment and try again.</string>
+    <string name="error_auth_google_unavailable">Google sign-in isn\'t configured on this build yet. Sign in with email instead.</string>
+    <string name="error_auth_reauth_required">Please confirm your password to continue.</string>
+    <string name="error_auth_generic">Couldn\'t complete sign-in. Please try again.</string>
+
+    <!-- Choose a move screen (F-MOV-1..5) -->
+    <string name="moves_offline_banner">Connect to the internet to create or join a move.</string>
+    <string name="moves_your_moves_heading">Your moves</string>
+    <string name="moves_unnamed_fallback">Move</string>
+    <string name="role_owner">Owner</string>
+    <string name="role_member">Member</string>
+    <string name="moves_role_and_date_format">%1$s · Move date: %2$s</string>
+    <string name="moves_role_no_date_format">%1$s · No move date set</string>
+    <string name="moves_create_heading">Create a move</string>
+    <string name="moves_field_move_name">Move name (no street address)</string>
+    <string name="moves_pick_date_optional">Set move date (optional)</string>
+    <string name="moves_selected_date_format">Move date: %1$s</string>
+    <string name="moves_clear_date">Clear date</string>
+    <string name="moves_submit_create">Create move</string>
+    <string name="moves_join_heading">Join with a code</string>
+    <string name="moves_field_join_code">10-character join code</string>
+    <string name="moves_join_code_helper">Format: ABCDE-FGHJK</string>
+    <string name="moves_submit_join">Join move</string>
+    <string name="moves_sign_out">Sign out</string>
+
+    <string name="error_move_name_invalid">Enter a move name (1 to 80 characters).</string>
+    <string name="error_join_code_format">Enter a valid 10-character join code.</string>
+    <string name="error_join_code_invalid">That code is not valid or has expired.</string>
+    <string name="error_move_limit_reached">Too many requests or move limit reached. Try again later.</string>
+    <string name="error_move_full">That move already has 10 members or cannot accept changes right now.</string>
+    <string name="error_owner_cannot_leave">Owners cannot leave a move directly. Delete the move in Move settings instead.</string>
+    <string name="error_network_required">Connect to the internet to complete this action.</string>
+    <string name="error_function_generic">Something went wrong. Please try again.</string>
+
+    <!-- Move settings and Members (F-SET-1..9) -->
+    <string name="settings_move_section">Move details</string>
+    <string name="settings_save_name">Save move name</string>
+    <string name="settings_currency_format">Currency: %1$s</string>
+    <string name="settings_join_code_section">Join code</string>
+    <string name="settings_join_code_expires_format">Expires %1$s</string>
+    <string name="action_copy_code">Copy code</string>
+    <string name="action_share_code">Share code</string>
+    <string name="settings_share_code_text">Join our move on Smooth Moves with code: %1$s</string>
+    <string name="settings_code_copied">Join code copied.</string>
+    <string name="action_rotate_code">Generate new code</string>
+    <string name="confirm_rotate_code_title">Generate a new join code?</string>
+    <string name="confirm_rotate_code_body">The current join code will stop working immediately.</string>
+    <string name="settings_members_section">Members</string>
+    <string name="member_you_format">%1$s (you)</string>
+    <string name="action_remove_member">Remove</string>
+    <string name="confirm_remove_member_title">Remove %1$s?</string>
+    <string name="confirm_remove_member_body">%1$s will lose access immediately. Items they created will stay in the move.</string>
+    <string name="action_leave_move">Leave move</string>
+    <string name="confirm_leave_move_title">Leave %1$s?</string>
+    <string name="confirm_leave_move_body">You will lose access to %1$s unless invited again.</string>
+    <string name="action_delete_move">Delete move</string>
+    <string name="confirm_delete_move_title">Delete %1$s permanently?</string>
+    <string name="confirm_delete_move_body">This permanently deletes all boxes, tasks, and expenses in %1$s for every member. Type the exact move name below to confirm.</string>
+    <string name="confirm_delete_move_field">Type move name</string>
+
+    <!-- Account screen (F-ACC-1..5) -->
+    <string name="account_profile_section">Profile</string>
+    <string name="account_email_format">Signed in as %1$s</string>
+    <string name="account_save_name">Save name</string>
+    <string name="account_name_saved">Display name updated.</string>
+    <string name="account_delete_section">Delete account</string>
+    <string name="account_delete_explanation">Deleting your account removes your profile. Moves where you are the only member are permanently deleted. Moves you own with other members pass ownership to the earliest-joined member.</string>
+    <string name="action_delete_account">Delete account</string>
+    <string name="confirm_delete_account_title">Delete your account?</string>
+    <string name="confirm_delete_account_reauth_prompt">Confirm your password (recent sign-in required) to permanently delete your account.</string>
+    <string name="account_version_format">Version %1$s (%2$s)</string>
+
+    <!-- Empty and scaffold states -->
+    <string name="state_loading">Loading</string>
+
+    <!-- People and Spaces (S2: F-PPL-1..6) -->
+    <string name="people_tab_people">People</string>
+    <string name="people_tab_spaces">Spaces</string>
+    <string name="people_show_archived">Show archived</string>
+    <string name="people_empty_title">No helpers yet</string>
+    <string name="people_empty_body">Add family members or friends helping with the move to assign boxes and tasks.</string>
+    <string name="spaces_empty_title">No spaces yet</string>
+    <string name="spaces_empty_body">Add rooms or storage areas so every box knows where it belongs.</string>
+    <string name="action_add_person">Add helper</string>
+    <string name="action_edit_person">Edit helper</string>
+    <string name="action_add_space">Add space</string>
+    <string name="action_edit_space">Edit space</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_save">Save</string>
+    <string name="action_more_options_for">Options for %1$s</string>
+
+    <string name="person_archived_format">%1$s (archived)</string>
+    <string name="person_me_badge">%1$s (me)</string>
+    <string name="person_counts_format">%1$d boxes · %2$d tasks</string>
+    <string name="space_counts_format">%1$s · %2$d boxes</string>
+
+    <string name="form_field_person_name">Helper name</string>
+    <string name="form_field_initials">Initials (1 to 3 characters)</string>
+    <string name="form_field_color">Colour</string>
+    <string name="form_field_this_is_me">This is me</string>
+    <string name="form_field_space_name">Space name</string>
+    <string name="form_field_space_kind">Space type</string>
+
+    <string name="space_kind_room">Room</string>
+    <string name="space_kind_storage">Storage</string>
+    <string name="space_kind_utility">Utility</string>
+    <string name="space_kind_other">Other</string>
+
+    <string name="warning_duplicate_person_name">Another helper already uses this name. You can still save both.</string>
+    <string name="warning_duplicate_space_name">Another space already uses this name. You can still save both.</string>
+    <string name="error_initials_invalid">Enter 1 to 3 characters for initials.</string>
+    <string name="snackbar_person_archived">%1$s archived.</string>
+    <string name="snackbar_space_archived">%1$s archived.</string>
+
+    <!-- Shared Pickers (PersonPicker, SpacePicker) -->
+    <string name="picker_person_label">Assigned helper</string>
+    <string name="picker_person_unassigned">Unassigned</string>
+    <string name="picker_person_add_new">Add new helper</string>
+    <string name="picker_space_label">Destination space</string>
+    <string name="picker_space_unassigned">No space selected</string>
+    <string name="picker_space_add_new">Add new space</string>
+
+    <!-- Boxes, QR, Labels, Scanner, and Dashboard Progress (S1, S4) -->
+    <string name="qr_content_description">QR code for box %1$s</string>
+    <string name="box_code_copied">Box code %1$s copied.</string>
+    <string name="action_open_box">Open box</string>
+    <string name="action_find_by_code">Find by code</string>
+    <string name="manual_code_title">Enter box code</string>
+    <string name="manual_code_field_label">Box code (e.g. JK-01)</string>
+    <string name="manual_code_helper">Format: JK-01 (initials and box number)</string>
+    <string name="error_manual_code_invalid">Enter a valid Smooth Moves box code (e.g. JK-01).</string>
+    <string name="error_box_code_not_found">No box with this code in this move.</string>
+    <string name="error_qr_not_smooth_moves">That isn\'t a Smooth Moves label.</string>
+
+    <!-- Dashboard (F-HOME-1..8) -->
+    <string name="home_countdown_days_until">%1$d days to go</string>
+    <string name="home_countdown_one_day">1 day to go</string>
+    <string name="home_countdown_move_day">Move day</string>
+    <string name="home_countdown_days_since">%1$d days since move day</string>
+    <string name="home_set_move_date_prompt">Set your move date</string>
+    <string name="home_progress_heading">Box progress</string>
+    <string name="home_my_boxes_filter">My boxes only</string>
+    <string name="home_milestone_packed">Packed</string>
+    <string name="home_milestone_loaded">Loaded</string>
+    <string name="home_milestone_unloaded">Unloaded</string>
+    <string name="home_milestone_delivered">Delivered</string>
+    <string name="home_milestone_unpacked">Unpacked</string>
+    <string name="home_progress_value_format">%1$d / %2$d (%3$d%%)</string>
+    <string name="home_labels_ready_format">Labels ready: %1$d</string>
+    <string name="action_remove_unused_labels">Remove unused labels</string>
+    <string name="confirm_remove_labels_title">Remove %1$d unused labels?</string>
+    <string name="confirm_remove_labels_body">This deletes %1$d unused prepared labels that have not been packed yet.</string>
+    <string name="snackbar_unused_labels_removed">Removed %1$d unused labels.</string>
+    <string name="home_breakdown_by_person">Progress by helper</string>
+    <string name="home_breakdown_by_space">Progress by space</string>
+    <string name="action_show_breakdown">Show</string>
+    <string name="action_hide_breakdown">Hide</string>
+    <string name="home_recent_activity_heading">Recent activity</string>
+    <string name="home_activity_row_format">%1$s → %2$s</string>
+    <string name="home_budget_card_heading">Budget</string>
+    <string name="home_budget_summary_format">Spent %1$s of %2$s</string>
+    <string name="home_budget_no_total_format">Spent %1$s · Set your total budget</string>
+    <string name="home_next_tasks_heading">Next tasks</string>
+    <string name="home_no_upcoming_tasks">All current tasks are up to date.</string>
+    <string name="home_quick_actions_heading">Quick actions</string>
+
+    <!-- Boxes List & Box Details (F-BOX-1..8, F-BXD-1..8) -->
+    <string name="boxes_search_label">Search by name or code</string>
+    <string name="boxes_filter_all_statuses">All statuses</string>
+    <string name="boxes_filter_all_people">All helpers</string>
+    <string name="boxes_filter_all_spaces">All spaces</string>
+    <string name="boxes_sort_newest">Sort: Newest</string>
+    <string name="boxes_sort_name">Sort: Name</string>
+    <string name="boxes_no_results_title">No matching boxes</string>
+    <string name="boxes_no_results_body">Clear your search or filters to see all boxes in this move.</string>
+    <string name="action_clear_filters">Clear filters</string>
+    <string name="box_unnamed_label">Unnamed label (%1$s)</string>
+    <string name="action_advance_to_format">Move to %1$s</string>
+    <string name="snackbar_status_changed">%1$s is now %2$s.</string>
+    <string name="snackbar_box_deleted">%1$s deleted.</string>
+    <string name="confirm_status_jump_title">Change status from %1$s to %2$s?</string>
+    <string name="confirm_status_jump_body">This skips or reverses steps in the normal moving pipeline.</string>
+    <string name="prompt_name_prepared_box_title">Name this box</string>
+    <string name="prompt_name_prepared_box_body">Give box %1$s a name as you mark it Packed.</string>
+    <string name="box_field_name">Box name</string>
+    <string name="box_field_notes">Notes</string>
+    <string name="box_save_details">Save box details</string>
+    <string name="box_items_heading">Items inside</string>
+    <string name="box_new_item_label">Add an item</string>
+    <string name="action_add_item">Add</string>
+    <string name="action_remove_item">Remove %1$s</string>
+    <string name="box_history_heading">Status history</string>
+    <string name="box_history_entry_format">%1$s · %2$s</string>
+    <string name="box_history_from_to_format">%1$s → %2$s</string>
+    <string name="action_delete_box">Delete box</string>
+    <string name="box_duplicate_code_banner">Duplicate label — create a new label for this box so each QR code is unique.</string>
+    <string name="action_replace_duplicate_label">Create new label</string>
+    <string name="confirm_replace_label_title">Replace duplicate label?</string>
+    <string name="confirm_replace_label_body">This assigns a new short code and QR to this box. Print or write the new code on the box.</string>
+
+    <!-- Add Box & Make Labels (F-LAB-1..5) -->
+    <string name="labels_tab_make_sheet">Make label sheet</string>
+    <string name="labels_tab_quick_add">Quick add one box</string>
+    <string name="labels_quick_add_name_optional">Box name (leave blank for an empty label)</string>
+    <string name="labels_quick_add_submit">Create box</string>
+    <string name="labels_count_heading">How many labels? (sets of 9)</string>
+    <string name="labels_count_9">9</string>
+    <string name="labels_count_18">18</string>
+    <string name="labels_count_27">27</string>
+    <string name="labels_count_12">12</string>
+    <string name="labels_count_24">24</string>
+    <string name="labels_count_36">36</string>
+    <string name="labels_custom_count_label">Custom count (1 to 120)</string>
+    <string name="error_labels_count_invalid">Choose between 1 and 120 labels.</string>
+    <plurals name="labels_pages_preview">
+        <item quantity="one">%d page (up to 9 labels per page)</item>
+        <item quantity="other">%d pages (9 labels per page)</item>
+    </plurals>
+    <string name="labels_generate_pdf">Create labels &amp; PDF</string>
+    <string name="labels_generating_progress">Creating label PDF…</string>
+    <string name="labels_ready_title">Label PDF ready</string>
+    <string name="labels_ready_body">Created %1$d box labels across %2$d PDF pages.</string>
+    <string name="action_open_pdf">Open PDF</string>
+    <string name="action_share_pdf">Share PDF</string>
+    <string name="error_labels_pdf_failed">Couldn\'t create the PDF. Check storage space and try again.</string>
+
+    <!-- Scanner (F-SCN-1..9) -->
+    <string name="scan_mode_lookup">Look up</string>
+    <string name="scan_mode_advance">Move forward</string>
+    <string name="scan_torch_on">Turn torch off</string>
+    <string name="scan_torch_off">Turn torch on</string>
+    <string name="scan_framing_hint">Point camera at a Smooth Moves QR label</string>
+    <string name="scan_result_advanced_format">%1$s — now %2$s</string>
+    <string name="scan_result_already_unpacked_format">%1$s — already Unpacked</string>
+    <string name="scan_perm_rationale_title">Scan QR box labels</string>
+    <string name="scan_perm_rationale_body">Allow camera access to scan QR labels on your moving boxes, or type a box\'s code (such as JK-01) at any time.</string>
+    <string name="action_allow_camera">Allow camera</string>
+    <string name="scan_perm_denied_title">Camera access is off</string>
+    <string name="scan_perm_denied_body">You can try granting camera access again or type any box code below.</string>
+    <string name="scan_perm_permanent_title">Camera blocked in Settings</string>
+    <string name="scan_perm_permanent_body">Open system app settings to enable camera access, or type any box code below.</string>
+    <string name="action_open_app_settings">Open settings</string>
+    <string name="scan_camera_unavailable_title">Camera not available</string>
+    <string name="scan_camera_unavailable_body">No working camera was found on this device. Type any box code below.</string>
+    <string name="empty_home_boxes">No boxes yet</string>
+    <string name="empty_home_subtitle">Create a move or open boxes, labels, plan, and budget from below.</string>
+    <string name="empty_boxes_title">No boxes yet</string>
+    <string name="empty_boxes_subtitle">Make labels or add your first box to start tracking.</string>
+    <string name="empty_scan_title">Scan a box label</string>
+    <string name="empty_scan_subtitle">Scan a Smooth Moves QR label or type a box code (such as JK-01).</string>
+    <string name="empty_plan_title">Set your move date</string>
+    <string name="empty_plan_subtitle">Enter your move date to schedule your moving checklist.</string>
+    <string name="empty_budget_title">Set your total budget</string>
+    <string name="empty_budget_subtitle">Track planned categories and moving expenses in exact amounts.</string>
+    <string name="empty_people_spaces_subtitle">Manage helpers and destination rooms for your move.</string>
+    <string name="empty_labels_subtitle">Generate printable QR label sheets for your boxes.</string>
+    <string name="empty_move_settings_subtitle">Manage move name, move date, join code, and members.</string>
+    <string name="empty_move_members_subtitle">View move members and roles.</string>
+    <string name="empty_choose_move_subtitle">Create a new move or join an existing move with a 10-character code.</string>
+    <string name="empty_sign_in_subtitle">Sign in to access your shared moves.</string>
+    <string name="box_details_not_found">This box is not available in the current move.</string>
+
+    <!-- Box statuses (Contract section 4) -->
+    <string name="status_prepared">Prepared</string>
+    <string name="status_packed">Packed</string>
+    <string name="status_loaded">Loaded</string>
+    <string name="status_unloaded">Unloaded</string>
+    <string name="status_delivered">Delivered</string>
+    <string name="status_unpacked">Unpacked</string>
+    <string name="status_unknown">Unknown</string>
+
+    <!-- Palette colour spoken names (04_DESIGN_SYSTEM.md section 4) -->
+    <string name="color_blue">Blue</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_slate">Slate</string>
+
+    <!-- Fixed planner phases (Contract section 6) -->
+    <string name="phase_get_set_up">Get Set Up</string>
+    <string name="phase_plan_purge">Plan, Purge &amp; Well-Being</string>
+    <string name="phase_supplies">Supplies &amp; Equipment</string>
+    <string name="phase_logistics">Logistics &amp; Records</string>
+    <string name="phase_packing">Packing</string>
+    <string name="phase_admin">Admin &amp; Appointments</string>
+    <string name="phase_confirmations">Confirmations &amp; Final Prep</string>
+    <string name="phase_home_stretch">Home Stretch</string>
+    <string name="phase_day_before">Day Before the Move</string>
+    <string name="phase_move_day">Move Day</string>
+    <string name="phase_post_move">Post-Move</string>
+    <string name="phase_unknown">Other Tasks</string>
+
+    <!-- Move Date & Smart Planner (S5: F-PLN-1..9, F-TSK-1..7) -->
+    <string name="move_date_card_title">Your move date</string>
+    <string name="move_date_unset_banner_title">Set your move date</string>
+    <string name="move_date_unset_banner_body">Pick your moving day once to automatically schedule your checklist tasks around it.</string>
+    <string name="action_set_move_date">Set move date</string>
+    <string name="action_change_move_date">Change move date</string>
+    <string name="warning_move_date_in_past">This date is in the past. You can still save it.</string>
+    <string name="confirm_recompute_dates_title">Update %1$d task dates?</string>
+    <string name="confirm_recompute_dates_body">This updates %1$d scheduled checklist tasks to match your move date. Completed tasks and manual dates stay unchanged.</string>
+    <string name="action_update_task_dates">Update dates</string>
+    <string name="action_keep_task_dates">Keep current dates</string>
+    <string name="snackbar_task_dates_updated">Updated %1$d task dates.</string>
+
+    <string name="plan_view_by_phase">By phase</string>
+    <string name="plan_view_by_date">By date</string>
+    <string name="plan_search_label">Search tasks</string>
+    <string name="plan_filter_status_all">All tasks</string>
+    <string name="plan_filter_status_open">Open</string>
+    <string name="plan_filter_status_done">Done</string>
+    <string name="plan_filter_all_people">All helpers</string>
+    <string name="plan_no_due_date">No date</string>
+    <string name="plan_due_date_format">Due %1$s</string>
+    <string name="plan_subtasks_progress_format">%1$d of %2$d subtasks done</string>
+    <string name="plan_phase_done_format">%1$d of %2$d done</string>
+    <string name="plan_phase_window_anytime">Any time</string>
+    <string name="plan_phase_window_weeks_before">About %1$d weeks before move day</string>
+    <string name="plan_phase_window_one_week_before">About 1 week before move day</string>
+    <string name="plan_phase_window_day_before">Day before move day</string>
+    <string name="plan_phase_window_move_day">Move day</string>
+    <string name="plan_phase_window_post_move">First month after move day</string>
+
+    <string name="plan_bucket_overdue">Overdue</string>
+    <string name="plan_bucket_today">Today</string>
+    <string name="plan_bucket_this_week">This week</string>
+    <string name="plan_bucket_next_two_weeks">Next 2 weeks</string>
+    <string name="plan_bucket_later">Later</string>
+    <string name="plan_bucket_no_date">No date</string>
+    <string name="plan_bucket_done">Done</string>
+
+    <string name="plan_catch_up_banner_title">%1$d scheduled tasks are overdue</string>
+    <string name="plan_catch_up_banner_body">Move overdue scheduled tasks to today so you can focus on what comes next.</string>
+    <string name="action_catch_up">Catch up</string>
+    <string name="confirm_catch_up_title">Move %1$d overdue tasks to today?</string>
+    <string name="confirm_catch_up_body">Only unfinished scheduled tasks that are past due will move to today (%2$s). Manual dates stay unchanged.</string>
+    <string name="snackbar_catch_up_applied">Moved %1$d overdue tasks to today.</string>
+
+    <string name="plan_empty_tasks_title">No tasks yet</string>
+    <string name="plan_empty_tasks_body">Add a task to start tracking your moving checklist.</string>
+    <string name="plan_no_matching_tasks_title">No matching tasks</string>
+    <string name="plan_no_matching_tasks_body">Clear your search or filters to see all tasks in your plan.</string>
+
+    <string name="action_add_task">Add task</string>
+    <string name="action_edit_task">Edit task</string>
+    <string name="action_delete_task">Delete task</string>
+    <string name="snackbar_task_deleted">%1$s deleted.</string>
+    <string name="task_field_title">Task title</string>
+    <string name="task_field_description">Description (optional)</string>
+    <string name="task_field_phase">Phase</string>
+    <string name="task_phase_selected_format">Phase: %1$s</string>
+    <string name="task_field_priority">Priority</string>
+    <string name="task_field_status">Status</string>
+    <string name="task_field_due_section">Due date</string>
+    <string name="task_due_auto_scheduled_format">Auto-dated from your move date (%1$s)</string>
+    <string name="task_due_auto_awaiting_move_date">Auto-dated from your move date (set move date to calculate)</string>
+    <string name="task_due_manual_format">Custom date: %1$s</string>
+    <string name="action_set_own_date">Set my own date</string>
+    <string name="action_use_move_schedule">Use move-date schedule</string>
+    <string name="task_subtasks_heading">Subtasks</string>
+    <string name="task_new_subtask_label">Add a subtask</string>
+    <string name="action_add_subtask">Add</string>
+    <string name="action_remove_subtask">Remove %1$s</string>
+    <string name="error_task_title_required">Enter a task title (1 to 120 characters).</string>
+
+    <string name="task_status_todo">To do</string>
+    <string name="task_status_in_progress">In progress</string>
+    <string name="task_status_done">Done</string>
+    <string name="task_priority_low">Low</string>
+    <string name="task_priority_medium">Medium</string>
+    <string name="task_priority_high">High</string>
+    <string name="task_priority_critical">Critical</string>
+
+    <!-- Budget (S6: F-BDG-1..9) -->
+    <string name="budget_set_total_card_title">Set your total budget</string>
+    <string name="budget_set_total_card_body" formatted="false">Enter an overall target for your move to get 80% and over-budget alerts, or skip for now and track expenses right away.</string>
+    <string name="action_set_total_budget">Set total budget</string>
+    <string name="action_change_total_budget">Change total</string>
+    <string name="action_clear_total_budget">Clear total</string>
+    <string name="action_dismiss_budget_prompt">Not now</string>
+    <string name="budget_total_field_label">Total moving budget (%1$s)</string>
+
+    <string name="budget_summary_heading">Budget overview</string>
+    <string name="budget_total_value_format">Total: %1$s</string>
+    <string name="budget_total_unset_value">Total: Not set</string>
+    <string name="budget_spent_value_format">Spent: %1$s</string>
+    <string name="budget_remaining_value_format">Remaining: %1$s</string>
+    <string name="budget_planned_info_with_total_format">Planned: %1$s of %2$s</string>
+    <string name="budget_planned_info_no_total_format">Planned across categories: %1$s</string>
+    <string name="budget_banner_warning_format">You\'ve used %1$d%% of your budget</string>
+    <string name="budget_banner_over_format">You\'re over budget by %1$s</string>
+
+    <string name="budget_categories_heading">Categories</string>
+    <string name="action_add_category">Add category</string>
+    <string name="action_edit_category">Edit category</string>
+    <string name="action_delete_category">Delete category</string>
+    <string name="category_field_name">Category name</string>
+    <string name="category_field_planned">Planned amount (%1$s, optional)</string>
+    <string name="category_field_icon">Icon</string>
+    <string name="category_spent_of_planned_format">Spent %1$s of %2$s planned</string>
+    <string name="category_spent_no_plan_format">Spent %1$s · No planned amount</string>
+    <string name="category_a11y_spent_planned_format">%1$s: spent %2$s of %3$s planned (%4$d%%)</string>
+    <string name="category_a11y_spent_only_format">%1$s: spent %2$s, no planned amount set</string>
+    <string name="confirm_move_expenses_delete_title">Delete %1$s?</string>
+    <string name="confirm_move_expenses_delete_body">%1$d expenses use %2$s. Move them to Miscellaneous and delete this category?</string>
+    <string name="action_move_expenses_and_delete">Move %1$d expenses to Miscellaneous and delete</string>
+    <string name="snackbar_category_deleted">%1$s deleted.</string>
+    <string name="error_category_name_required">Enter a category name (1 to 60 characters).</string>
+
+    <string name="category_icon_packing">Boxes &amp; supplies</string>
+    <string name="category_icon_transport">Truck &amp; transport</string>
+    <string name="category_icon_services">Services &amp; labour</string>
+    <string name="category_icon_home">Home essentials</string>
+    <string name="category_icon_food">Food &amp; meals</string>
+    <string name="category_icon_misc">Miscellaneous</string>
+
+    <string name="budget_expenses_heading">Expenses</string>
+    <string name="action_add_expense">Add expense</string>
+    <string name="action_edit_expense">Edit expense</string>
+    <string name="action_delete_expense">Delete expense</string>
+    <string name="expense_field_amount">Amount (%1$s)</string>
+    <string name="expense_field_category">Category</string>
+    <string name="expense_field_date">Date: %1$s</string>
+    <string name="expense_field_merchant">Merchant or payee (optional)</string>
+    <string name="expense_field_note">Note (optional)</string>
+    <string name="expense_unnamed_merchant">Expense</string>
+    <string name="expenses_search_label">Search by merchant or note</string>
+    <string name="expenses_filter_all_categories">All categories</string>
+    <string name="expenses_empty_title">No expenses yet</string>
+    <string name="expenses_empty_body">Add moving expenses as you go to track exact spending against your budget.</string>
+    <string name="expenses_no_matching_title">No matching expenses</string>
+    <string name="expenses_no_matching_body">Clear your search or category filter to see all recorded expenses.</string>
+    <string name="snackbar_expense_deleted">Expense (%1$s) deleted.</string>
+    <string name="error_expense_category_required">Choose a category for this expense.</string>
+
+    <string name="error_money_empty">Enter an amount.</string>
+    <string name="error_money_negative">Amount cannot be negative.</string>
+    <string name="error_money_zero_not_allowed">Enter an amount greater than zero.</string>
+    <string name="error_money_too_many_decimals">Too many decimal places for %1$s.</string>
+    <string name="error_money_not_a_number">Enter a valid number (for example 125.50).</string>
+    <string name="error_money_overflow">Amount is too large.</string>
+
+    <!-- Contract v3.1: Auth UX, Initials, Roster, Dual Join Codes, Space Icons, Critical Alerts, Helper Role -->
+    <string name="action_show_password">Show password</string>
+    <string name="action_hide_password">Hide password</string>
+    <string name="auth_field_initials">Your initials (e.g. JK)</string>
+    <string name="auth_initials_helper">1 to 3 letters used on your box QR labels</string>
+    <string name="error_initials_letters_only">Enter 1 to 3 letters (A to Z) for initials.</string>
+    <string name="auth_field_optional_move_code">Move code (optional)</string>
+    <string name="auth_optional_move_code_helper">Have a Member or Helper code? Enter it to join right away</string>
+    <string name="account_save_profile">Save profile</string>
+    <string name="account_profile_saved">Profile updated.</string>
+
+    <string name="role_helper">Helper</string>
+    <string name="moves_roster_heading">Member roster (optional)</string>
+    <string name="moves_roster_helper">Add co-managing household members so they can claim their spot with your Member Move Code.</string>
+    <string name="moves_roster_add_slot">Add roster member</string>
+    <string name="moves_roster_member_name">Member name</string>
+    <string name="moves_roster_member_initials">Initials</string>
+    <string name="action_remove_roster_slot">Remove %1$s</string>
+    <string name="moves_claim_roster_title">Choose your name on the roster</string>
+    <string name="moves_claim_roster_body">Select which member of %1$s you are:</string>
+    <string name="moves_roster_option_format">%1$s (%2$s)</string>
+    <string name="error_roster_no_unclaimed">All member spots on this roster are already claimed. Ask the move owner to add you.</string>
+    <string name="error_duplicate_initials">Each member on the roster needs unique initials.</string>
+
+    <string name="settings_member_code_section">Member move code (co-managers)</string>
+    <string name="settings_member_code_body">Share with household members on your roster so they can co-manage boxes, tasks, and budget.</string>
+    <string name="settings_helper_code_section">Helper join code (assigned tasks &amp; scanning)</string>
+    <string name="settings_helper_code_body">Share with friends helping move. Helpers see only their assigned items and can scan labels.</string>
+    <string name="settings_share_member_code_text">Join our move as a co-managing Member on Smooth Moves with code: %1$s</string>
+    <string name="settings_share_helper_code_text">Help with our move on Smooth Moves using Helper code: %1$s</string>
+    <string name="settings_roster_section">Member roster</string>
+    <string name="settings_roster_claimed_badge">%1$s (%2$s) · Joined</string>
+    <string name="settings_roster_unclaimed_badge">%1$s (%2$s) · Waiting to join</string>
+    <string name="settings_roster_empty">No roster slots added yet. Add household members below so they can claim their spot with the Member Move Code.</string>
+
+    <string name="people_section_members">Members (co-managers)</string>
+    <string name="people_section_helpers">Helpers</string>
+    <string name="form_field_person_role">Role in move</string>
+    <string name="form_field_space_icon">Room icon (unique per space)</string>
+    <string name="error_space_icon_taken">Another active space already uses this icon. Pick a unique icon.</string>
+
+    <string name="space_icon_kitchen">Kitchen</string>
+    <string name="space_icon_bedroom">Bedroom</string>
+    <string name="space_icon_living">Living room</string>
+    <string name="space_icon_bathroom">Bathroom</string>
+    <string name="space_icon_office">Office or study</string>
+    <string name="space_icon_dining">Dining room</string>
+    <string name="space_icon_garage">Garage or workshop</string>
+    <string name="space_icon_storage">Storage room</string>
+    <string name="space_icon_laundry">Laundry or utility</string>
+    <string name="space_icon_closet">Closet or wardrobe</string>
+    <string name="space_icon_nursery">Nursery or kids room</string>
+    <string name="space_icon_patio">Patio or garden</string>
+    <string name="space_icon_gym">Gym or fitness room</string>
+    <string name="space_icon_basement">Basement</string>
+    <string name="space_icon_attic">Attic</string>
+    <string name="space_icon_other_room">General room</string>
+
+    <string name="labels_member_picker_label">Box label owner (sets initials prefix)</string>
+    <string name="labels_next_code_preview_format">Next label code: %1$s</string>
+
+    <string name="home_critical_events_heading">Critical alerts</string>
+    <string name="home_critical_badge">CRITICAL</string>
+    <string name="home_critical_overdue_task_format">Overdue task: %1$s (due %2$s)</string>
+    <string name="home_critical_move_date_set_format">Move date set to %1$s</string>
+    <string name="home_critical_move_date_changed_format">Move date changed: %1$s → %2$s</string>
+    <string name="home_critical_move_date_cleared">Move date was cleared</string>
+    <string name="home_activity_actor_row_format">%1$s → %2$s · %3$s</string>
+
+    <string name="helper_assigned_boxes_banner">Showing boxes assigned to you. Open Scan to check or advance any box label.</string>
+    <string name="helper_empty_boxes_subtitle">Boxes assigned to you will appear here. Use Scan to check or advance any box label.</string>
+    <string name="helper_assigned_tasks_banner">Showing checklist tasks assigned to you.</string>
+    <string name="helper_empty_tasks_subtitle">Tasks assigned to you by move members will appear here.</string>
+    <string name="helper_task_details_title">Assigned task</string>
+
+    <!-- Contract v3.2: Sign-up Member Confirmation, Box Icon & Contents Images, Locations, 9-up Colored Labels, Budget Presets -->
+    <string name="auth_confirm_member_title">Confirm which member you are</string>
+    <string name="auth_confirm_member_body">Joining %1$s — select your roster profile or join with your account name and initials:</string>
+    <string name="auth_join_code_retry_heading">Account created — enter a valid move code</string>
+    <string name="auth_join_code_retry_submit">Join move with code</string>
+    <string name="auth_skip_move_code_action">Skip and create or choose a move later</string>
+    <string name="moves_roster_suggested_format">%1$s (%2$s) · Matches your initials</string>
+    <string name="moves_join_as_new_member_section">Not listed above?</string>
+    <string name="moves_join_as_new_member_button">Join as %1$s (%2$s)</string>
+    <string name="error_member_initials_taken">Those initials are already used by another member on this move. Enter unique initials above.</string>
+
+    <string name="box_first_scan_banner">First scan setup — add a box icon image, picture of contents, staging and destination locations, and name this box to mark it Packed.</string>
+    <string name="action_save_and_pack">Save &amp; mark Packed</string>
+    <string name="action_open_full_box_setup">Open full box setup</string>
+    <string name="box_field_staging_location">Staging location (before loading)</string>
+    <string name="box_staging_location_helper">Where this box is staged before loading (e.g. Garage door, Front entry)</string>
+    <string name="box_field_destination_location">Destination location (off truck)</string>
+    <string name="box_destination_location_helper">Where this box goes when taken off the truck (e.g. Upstairs hall, Master closet)</string>
+    <string name="box_staging_summary_format">Staged: %1$s</string>
+    <string name="box_destination_summary_format">Destination: %1$s</string>
+
+    <string name="box_images_heading">Box icon &amp; contents pictures</string>
+    <string name="box_icon_label">Box exterior icon</string>
+    <string name="box_icon_helper">Take an image of the outside of the box to use as its icon</string>
+    <string name="box_icon_content_desc">Exterior icon image for box %1$s</string>
+    <string name="action_take_box_icon">Take box icon</string>
+    <string name="action_pick_box_icon">Choose icon image</string>
+    <string name="action_remove_box_icon">Remove box icon</string>
+
+    <string name="box_contents_image_label">Picture of contents</string>
+    <string name="box_contents_image_helper">Snap what is packed inside before sealing the box</string>
+    <string name="box_contents_image_content_desc">Contents picture for box %1$s</string>
+    <string name="action_take_contents_image">Take contents picture</string>
+    <string name="action_pick_contents_image">Choose contents image</string>
+    <string name="action_remove_contents_image">Remove contents picture</string>
+
+    <string name="labels_member_color_preview_format">Label border colour: %1$s</string>
+
+    <string name="budget_preset_heading">Budget setup preset</string>
+    <string name="budget_preset_blank">Blank</string>
+    <string name="budget_preset_calculated">Calculated</string>
+    <string name="budget_preset_blank_helper">Categories start at zero so you can enter your own planned amounts.</string>
+    <string name="budget_preset_calculated_helper">Predefines category amounts from statistical DIY move benchmarks.</string>
+    <string name="budget_distance_heading">Move distance</string>
+    <string name="budget_distance_short">Short distance (local, ~50 mi)</string>
+    <string name="budget_distance_long">Long distance (cross-state)</string>
+    <string name="budget_calculated_preview_heading">Calculated category breakdown</string>
+    <string name="budget_calculated_row_format">%1$s (%2$d%%–%3$d%%): %4$s</string>
+</resources>
